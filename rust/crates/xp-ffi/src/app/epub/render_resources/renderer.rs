@@ -37,6 +37,8 @@ struct Replay<'a, P, C> {
 }
 
 struct Call<'a, P, C> {
+    #[cfg(feature = "display-uc8253")]
+    gray: core::cell::RefCell<Option<crate::page_render::gray::GrayPlan>>,
     frame: FrameLease<'a>,
     replay: &'a Replay<'a, P, C>,
     resources: &'static abi::Resources,
@@ -59,6 +61,8 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
     let frame = owner.begin_frame(arena, physical);
     frame.configure(geometry);
     let call = Call {
+        #[cfg(feature = "display-uc8253")]
+        gray: core::cell::RefCell::new(None),
         frame,
         replay: &replay,
         resources,
@@ -121,7 +125,7 @@ impl<P: physical::Physical, C: Context> Call<'_, P, C> {
         let page = self.frame.owner.frame.page.get();
         unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
         if plan.valid.get() {
-            self.frame.owner.frame.gray.replace(Some(plan));
+            self.gray.replace(Some(plan));
         }
     }
 }
@@ -182,7 +186,7 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
             Command::Page => {
                 #[cfg(feature = "display-uc8253")]
                 {
-                    let mut current = self.frame.owner.frame.gray.borrow_mut();
+                    let mut current = self.gray.borrow_mut();
                     if let Some(plan) = current.as_mut() {
                         if unsafe { plan.replay() } {
                             return 0;
@@ -221,7 +225,7 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                     return 1;
                 }
                 #[cfg(feature = "display-uc8253")]
-                if matches!(id, Buffer::Scratch) && self.frame.owner.frame.gray.take().is_some() {
+                if matches!(id, Buffer::Scratch) && self.gray.take().is_some() {
                     return u32::from(self.frame.allocate(
                         self.resources,
                         buffer(id),
@@ -353,10 +357,10 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                 op.mode = mode as u8;
                 #[cfg(feature = "display-uc8253")]
                 if !cfg!(feature = "reader-strips")
-                    && context.text_only()
+                    && physical.query(physical::Query::IsUc8253) != 0
                     && context.text_aa()
                     && !self.frame.owner.frame.page.get().inverted
-                    && physical.query(physical::Query::IsUc8253) != 0
+                    && context.text_only()
                 {
                     op.kind = physical::Kind::GrayBase as u8;
                     let result = physical.operation(&op);

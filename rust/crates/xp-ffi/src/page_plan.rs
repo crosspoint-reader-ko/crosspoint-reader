@@ -75,7 +75,7 @@ impl Command {
         }
         let v = self.values;
         match self.kind {
-            CommandKind::Text => renderer.text(Text {
+            CommandKind::Text => renderer.text(&Text {
                 font: v[0],
                 bytes: slice::from_raw_parts(self.bytes, self.len),
                 x: v[1],

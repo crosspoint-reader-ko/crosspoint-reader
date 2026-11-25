@@ -26,7 +26,7 @@ pub trait Canvas {
     fn ascent(&self, font: i32) -> i32;
     fn advance(&self, text: Text<'_>, mode: MeasureMode) -> i32;
     fn top(&self, font: i32, cp: u32, style: u8) -> Option<i32>;
-    fn text(&mut self, text: Text<'_>);
+    fn text(&mut self, text: &Text<'_>);
     fn end_line(&mut self);
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, shade: bool);
     fn scaled(&mut self, font: i32, text: &[u8], style: u8, scale: i32, x: i32, y: i32);
@@ -370,24 +370,24 @@ pub fn line(line: Line<'_>, c: &mut impl Canvas, section: i32, x: i32, y: i32) -
                 .min(39);
             let rtl = bidi::starts_with_rtl(word.text, 5);
             let split = i32::from(word.focus_suffix);
-            c.text(Text {
+            c.text(&Text {
                 bytes: &word.text[..n],
                 x: if rtl { t.x + split } else { t.x },
                 style: word.style | 1,
                 ..t
             });
-            c.text(Text {
+            c.text(&Text {
                 bytes: &word.text[n..],
                 x: if rtl { t.x } else { t.x + split },
                 ..t
             });
         } else {
-            c.text(t);
+            c.text(&t);
         }
         let ruby = line.ruby(i)?;
         if !ruby.is_empty() && word.style & 64 == 0 {
             if c.scanning() {
-                c.text(Text {
+                c.text(&Text {
                     font,
                     bytes: ruby,
                     x: 0,
@@ -551,7 +551,7 @@ fn draw_ruby(data: &RenderLine<'_>, i: u16, c: &mut impl Canvas, t: Text<'_>) ->
                 let bytes = token(t.bytes, if t.direction == 1 { n - 1 - k } else { k });
                 let gx =
                     t.x + pen + edge + (inner * k as i32 + (n as i32 - 1) / 2) / (n as i32 - 1);
-                c.text(Text { bytes, x: gx, ..t });
+                c.text(&Text { bytes, x: gx, ..t });
                 pen += c.advance(
                     Text {
                         bytes,
@@ -564,7 +564,7 @@ fn draw_ruby(data: &RenderLine<'_>, i: u16, c: &mut impl Canvas, t: Text<'_>) ->
             return Ok(());
         }
     }
-    c.text(Text {
+    c.text(&Text {
         x: t.x - (ruby_width - width) / 2,
         ..t
     });

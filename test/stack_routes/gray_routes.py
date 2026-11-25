@@ -8,8 +8,7 @@ from graph_inventory import graph
 
 def qualify(work, routes, functions, blocks, edge):
     prepare = "xp_ffi::page_render::gray::prepare"
-    if prepare not in functions:
-        return
+    assert prepare in functions, "shipping X3 ELF lacks gray placement preparation"
     execute, = [n for n in functions if "render_resources::renderer::Call<" in n and n.endswith("Renderer>::execute")]
     start, = [n for n in functions if n.endswith(">>::prepare_gray")]
     replay, = [n for n in functions if n.endswith("GrayPlan>::replay")]
@@ -72,10 +71,13 @@ def qualify(work, routes, functions, blocks, edge):
     lookup = "<xp_core::glyph::source::BitmapSource>::resolve"
     glyph_cost, glyph_path = pure(lookup)
     entry = next((n for n in functions if n.endswith("GrayPlan>::add")), None)
-    capture_extra = max((sum(x["frame"] for x in r["frames"][names.index(render):names.index(emit)+1])
+    parent = emit.rsplit("::", 1)[0]
+    capture_extra = max((sum(x["frame"] for x in r["frames"][names.index(render):names.index(parent)+1])
                          for r in routes.values() if r["task"] == "render" and
-                         render in (names := [x["name"] for x in r["frames"]]) and emit in names), default=0)
+                         render in (names := [x["name"] for x in r["frames"]]) and parent in names), default=0)
     assert capture_extra
+    proof["links"].append(edge(parent, emit))
+    capture_extra += functions[emit]["frame"]
     if entry:
         proof["links"].append(edge(emit, entry))
         capture_extra += functions[entry]["frame"]

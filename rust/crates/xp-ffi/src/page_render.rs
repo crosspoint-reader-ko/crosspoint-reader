@@ -155,9 +155,9 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn top(&self, font: i32, cp: u32, style: u8) -> Option<i32> {
         textm::codepoint_metrics(&mut self.engine.face(font), cp, style).map(|(_, top)| top)
     }
-    fn text(&mut self, t: Text<'_>) {
+    fn text(&mut self, t: &Text<'_>) {
         #[cfg(feature = "reader-strips")]
-        self.record_command(page_plan::Command::text(t));
+        self.record_command(page_plan::Command::text(*t));
         if t.bytes.is_empty() || t.bytes[0] == 0 {
             return;
         }
@@ -201,18 +201,25 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
                 (*self.paint).x = t.x;
                 (*self.paint).y = t.y + baseline;
                 let mut face = DrawingFace::new(self.slot, self.provider, font);
-                textm::draw::walk(
+                #[cfg(feature = "display-uc8253")]
+                if let Some(plan) = self.gray.as_mut() {
+                    textm::draw::walk_glyphs(
+                        &mut face,
+                        Codepoints(visual),
+                        t.style,
+                        t.tracking,
+                        false,
+                        &mut |placement| plan.add(&*self.paint, font, t.style, placement),
+                    );
+                    return;
+                }
+                textm::draw::walk_glyphs(
                     &mut face,
                     Codepoints(visual),
                     t.style,
                     t.tracking,
                     false,
                     &mut |placement| {
-                        #[cfg(feature = "display-uc8253")]
-                        if let Some(plan) = self.gray.as_mut() {
-                            plan.add(&*self.paint, font, t.style, placement);
-                            return;
-                        }
                         #[cfg(feature = "strip-spike")]
                         if let Some(s) = self.strip.as_mut() {
                             s.stats.glyphs += 1;
@@ -494,7 +501,7 @@ pub unsafe extern "C" fn xp_page_render_rects(
         fn top(&self, _: i32, _: u32, _: u8) -> Option<i32> {
             Some(10)
         }
-        fn text(&mut self, text: Text<'_>) {
+        fn text(&mut self, text: &Text<'_>) {
             unsafe {
                 (self.text)(
                     self.context,

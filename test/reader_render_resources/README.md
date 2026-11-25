@@ -81,3 +81,17 @@ heap placement or S3 INTERNAL/PSRAM behavior. Target layout, linked stack and
 runtime measurements are separate qualification evidence. Hardware verification
 must include optional strips, empty/last-row status regions, SD-error recovery,
 refresh-setting changes and all four orientations.
+
+### X3 placement replay
+
+The two Python checks take shipping-emulator captures and require Pillow.
+`check_gray_corpus.py ROOT BASELINE CANDIDATE MANIFEST` checks the six named
+workloads, both RAM planes, decoded frames, and per-turn painter traces.
+
+`check_gray_recovery.py SCENARIO BASELINE_DIR CANDIDATE_DIR` checks a live
+bitmap miss after the first painted glyph (`late`), failure of the first
+scratch request (`scratch`), or failure of its retry too (`twice`). For
+`twice`, use a baseline capture with its ordinary scratch request denied.
+The checks consume the external QEMU fault probes archived with the walk-once
+evidence. The native session fixture uses empty font metrics and cannot
+observe a partially painted UC8253 strip.

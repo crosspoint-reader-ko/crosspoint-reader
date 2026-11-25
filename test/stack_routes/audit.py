@@ -38,6 +38,8 @@ if not __debug__:
     raise SystemExit("Run the audit with Python assertions enabled")
 args = argparse.ArgumentParser(description="Audit the linked X3 default ELF")
 args.add_argument("--elf", required=True, type=Path)
+args.add_argument("--baseline-without-gray-plan", action="store_true",
+                  help="audit a reference ELF built before X3 placement replay")
 args.add_argument("--out", required=True, type=Path)
 args.add_argument("--tool-prefix", default="riscv32-esp-elf-")
 options = args.parse_args()
@@ -493,6 +495,9 @@ for original, checked, patch in (
         stream_leaf = next(l for l in leaves if l["field"] == "protection_stream")
         assert stream_leaf["index"] == 10
     if patch == "x3-default.patch":
+        bookmark = expected["routes"][outline_route]["segments"]
+        assert bookmark[-1] == before["helper"]["name"]
+        bookmark[-1] = after["helper"]["name"]
         if proof["teardown"]:
             expected["routes"][route]["segments"].remove(dtor)
         original_routes = json.loads(source.read_text())["routes"]
@@ -551,6 +556,14 @@ for name, row in spec["routes"].items():
     emit = text + "::{closure#0}"
     if text in steps:
         i = steps.index(text)
+        ordinary = text + "::{closure#1}"
+        if ordinary in by_name and steps[i+1:i+2] == [emit]:
+            assert any(c["name"] == "xp_ffi::page_render::direct::miss"
+                       for c in by_name[ordinary]["calls"])
+            proof["folded_render"].setdefault(name, []).extend(
+                [call_edge(text, ordinary), instruction_edge(ordinary, steps[i+2])]
+            )
+            steps[i+1] = ordinary
         if steps[i+1:i+2] == [emit] and not any(c["name"] == emit for c in by_name[text]["calls"]):
             (via,) = {c["name"] for c in by_name[text]["calls"]
                       if c["name"].startswith("xp_core::textm::draw::walk::<") and
@@ -568,7 +581,10 @@ for name, row in spec["routes"].items():
 routes_file.write_text(json.dumps(spec, indent=2) + "\n")
 (work / "rebind-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 routes, edges = linked.routes(cfg, work, inspection, leaves, calls)
-qualify_gray_routes(work, routes, by_name, blocks, call_edge)
+if options.baseline_without_gray_plan:
+    assert "xp_ffi::page_render::gray::prepare" not in by_name
+else:
+    qualify_gray_routes(work, routes, by_name, blocks, call_edge)
 print(side, len(routes), "routes,", len(edges), "edges,", len(leaves), "leaf slots")
 
 
