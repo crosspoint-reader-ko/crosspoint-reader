@@ -28,6 +28,9 @@ use xp_core::{
     },
 };
 
+#[cfg(feature = "display-uc8253")]
+pub(crate) mod gray;
+
 trait Resources {
     fn context(&self) -> *mut c_void;
     unsafe fn ensure(&self, font: i32) -> bool;
@@ -56,6 +59,8 @@ struct Renderer<'a, R: Resources> {
     scan_font: i32,
     scan_style: u8,
     observer: Option<Observer>,
+    #[cfg(feature = "display-uc8253")]
+    gray: Option<&'a mut gray::GrayPlan>,
     #[cfg(feature = "reader-strips")]
     plan: Option<&'a mut page_plan::Plan>,
     #[cfg(feature = "strip-spike")]
@@ -119,6 +124,11 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         unsafe { (*self.paint).target.scanning != 0 }
     }
     fn font(&mut self, requested: i32, section: i32) -> i32 {
+        #[cfg(feature = "display-uc8253")]
+        if self.gray.is_some() && requested != section && !self.engine.exists(requested) {
+            self.gray.as_mut().unwrap().valid.set(false);
+            return section;
+        }
         if requested == section
             || self.engine.exists(requested)
             || unsafe { self.services.ensure(requested) }
@@ -132,6 +142,13 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         self.engine.face(font).ascender(0)
     }
     fn advance(&self, t: Text<'_>, mode: MeasureMode) -> i32 {
+        #[cfg(feature = "display-uc8253")]
+        if let Some(plan) = self.gray.as_ref() {
+            if !plan.valid.get() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
+                plan.valid.set(false);
+                return 0;
+            }
+        }
         self.engine
             .advance(t.font, t.bytes, t.style, t.tracking, t.direction, mode)
     }
@@ -143,6 +160,14 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         self.record_command(page_plan::Command::text(t));
         if t.bytes.is_empty() || t.bytes[0] == 0 {
             return;
+        }
+        #[cfg(feature = "display-uc8253")]
+        if let Some(plan) = self.gray.as_mut() {
+            // A failed bidi workspace loan can change visual order on replay.
+            if !plan.valid.get() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
+                plan.valid.set(false);
+                return;
+            }
         }
         let font = self.engine.resolve(t.font, t.bytes, t.style);
         let mut baseline = self.ascent(font);
@@ -158,10 +183,19 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
             }
             unsafe {
                 if font != t.font && self.engine.is_sd(font) {
+                    #[cfg(feature = "display-uc8253")]
+                    if let Some(plan) = self.gray.as_mut() {
+                        plan.valid.set(false);
+                        return;
+                    }
                     self.services
                         .resident(font, t.style, visual.as_ptr(), visual.len());
                 }
                 if !self.select(font, t.style) {
+                    #[cfg(feature = "display-uc8253")]
+                    if let Some(plan) = self.gray.as_mut() {
+                        plan.valid.set(false);
+                    }
                     return;
                 }
                 (*self.paint).x = t.x;
@@ -174,6 +208,11 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
                     t.tracking,
                     false,
                     &mut |placement| {
+                        #[cfg(feature = "display-uc8253")]
+                        if let Some(plan) = self.gray.as_mut() {
+                            plan.add(&*self.paint, font, t.style, placement);
+                            return;
+                        }
                         #[cfg(feature = "strip-spike")]
                         if let Some(s) = self.strip.as_mut() {
                             s.stats.glyphs += 1;
@@ -237,6 +276,11 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         self.flush_scan();
     }
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, shade: bool) {
+        #[cfg(feature = "display-uc8253")]
+        if let Some(plan) = self.gray.as_mut() {
+            plan.valid.set(false);
+            return;
+        }
         #[cfg(feature = "reader-strips")]
         self.record_command(page_plan::Command::rect(x, y, w, h, shade));
         #[cfg(feature = "strip-spike")]
@@ -292,6 +336,11 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         }
     }
     fn scaled(&mut self, font: i32, text: &[u8], style: u8, scale: i32, mut x: i32, y: i32) {
+        #[cfg(feature = "display-uc8253")]
+        if let Some(plan) = self.gray.as_mut() {
+            plan.valid.set(false);
+            return;
+        }
         #[cfg(feature = "reader-strips")]
         self.record_command(page_plan::Command::scaled(font, text, style, scale, x, y));
         #[cfg(feature = "strip-spike")]
@@ -332,6 +381,11 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         }
     }
     fn image(&mut self, i: u16, x: i32, y: i32, placeholder: bool) {
+        #[cfg(feature = "display-uc8253")]
+        if let Some(plan) = self.gray.as_mut() {
+            plan.valid.set(false);
+            return;
+        }
         #[cfg(feature = "reader-strips")]
         self.record_command(page_plan::Command::image(i, x, y, placeholder));
         self.flush_scan();
@@ -358,6 +412,7 @@ unsafe fn render<R: Resources>(
     y: i32,
     mode: u8,
     observer: Option<Observer>,
+    #[cfg(feature = "display-uc8253")] gray: Option<&mut gray::GrayPlan>,
     #[cfg(feature = "strip-spike")] strip: Option<strip_state::State<'_>>,
 ) -> u32 {
     let Ok(page) = page::Page::open(slice::from_raw_parts(arena, len)) else {
@@ -382,6 +437,8 @@ unsafe fn render<R: Resources>(
         scan_font: 0,
         scan_style: 0,
         observer,
+        #[cfg(feature = "display-uc8253")]
+        gray,
         #[cfg(feature = "reader-strips")]
         plan: None,
         #[cfg(feature = "strip-spike")]

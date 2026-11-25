@@ -407,18 +407,21 @@ impl FontFace for FlashFace<'_> {
     }
 }
 
+pub fn needs_bidi_workspace(text: &[u8], direction: i32) -> bool {
+    direction == 1
+        || text
+            .iter()
+            .take_while(|&&b| b != 0)
+            .any(|&b| (0xd6..=0xdb).contains(&b))
+}
+
 pub fn with_visual<T>(
     provider: &Provider,
     text: &[u8],
     direction: i32,
     f: impl FnOnce(&[u8]) -> T,
 ) -> T {
-    if direction != 1
-        && !text
-            .iter()
-            .take_while(|&&b| b != 0)
-            .any(|&b| (0xd6..=0xdb).contains(&b))
-    {
+    if !needs_bidi_workspace(text, direction) {
         return f(text);
     }
     unsafe {

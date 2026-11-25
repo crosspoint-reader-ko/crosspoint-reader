@@ -267,6 +267,8 @@ pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> 
         request.y,
         request.mode,
         observer(),
+        #[cfg(feature = "display-uc8253")]
+        None,
         #[cfg(feature = "strip-spike")]
         None,
     )
@@ -285,4 +287,45 @@ pub unsafe extern "C" fn xp_page_paint(
         return 1;
     }
     paint(slice::from_raw_parts(arena, len), &*target, &*request)
+}
+
+#[cfg(feature = "display-uc8253")]
+pub(super) unsafe fn record_gray(
+    arena: &[u8],
+    target: &Target,
+    provider: &Provider,
+    plan: &mut gray::GrayPlan,
+    font: i32,
+    x: i32,
+    y: i32,
+) -> u32 {
+    let mut paint = GlyphPaint {
+        target: ptr::read(&target.glyphs),
+        source: core::mem::zeroed(),
+        x: 0,
+        y: 0,
+        state: 1,
+    };
+    let direct = Direct {
+        arena,
+        target,
+        font: Cell::new(font),
+        style: Cell::new(0),
+        dither_images: false,
+    };
+    render(
+        arena.as_ptr(),
+        arena.len(),
+        provider,
+        &direct,
+        &mut paint,
+        font,
+        x,
+        y,
+        0,
+        None,
+        Some(plan),
+        #[cfg(feature = "strip-spike")]
+        None,
+    )
 }

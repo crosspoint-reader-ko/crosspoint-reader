@@ -8,6 +8,10 @@ use xp_ui::reader::render::{self, Buffer, Command, Plane, Query, Renderer};
 pub(crate) trait Context {
     fn now(&self) -> u32;
     fn has_images(&self) -> bool;
+    #[cfg(feature = "display-uc8253")]
+    fn text_only(&self) -> bool {
+        !self.has_images()
+    }
     fn images_need_decode(&self) -> bool;
     fn elements(&self) -> u16;
     fn take_forced(&self) -> bool;
@@ -99,6 +103,29 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
     }
 }
 
+#[cfg(feature = "display-uc8253")]
+impl<P: physical::Physical, C: Context> Call<'_, P, C> {
+    #[inline(never)]
+    fn prepare_gray(&self) {
+        use crate::page_render::gray::{self, GrayPlan, PLAN_BYTES};
+        // Leave room for strip scratch and normal reader allocations.
+        let required = PLAN_BYTES as u32 + 7920;
+        if self.replay.physical.query(physical::Query::FreeHeap) < required + 50 * 1024
+            || self.replay.physical.query(physical::Query::MaxBlock) < required + 1024
+        {
+            return;
+        }
+        let Some(mut plan) = GrayPlan::new(self.resources) else {
+            return;
+        };
+        let page = self.frame.owner.frame.page.get();
+        unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
+        if plan.valid.get() {
+            self.frame.owner.frame.gray.replace(Some(plan));
+        }
+    }
+}
+
 impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
     fn query(&self, query: Query) -> u32 {
         let context = self.replay.context;
@@ -153,6 +180,16 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                 return 0;
             }
             Command::Page => {
+                #[cfg(feature = "display-uc8253")]
+                {
+                    let mut current = self.frame.owner.frame.gray.borrow_mut();
+                    if let Some(plan) = current.as_mut() {
+                        if unsafe { plan.replay() } {
+                            return 0;
+                        }
+                        current.take();
+                    }
+                }
                 context.paint(self.frame.owner, 0);
                 return 0;
             }
@@ -177,10 +214,21 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                 return 0;
             }
             Command::Allocate { buffer: id, bytes } => {
-                return u32::from(
-                    self.frame
-                        .allocate(self.resources, buffer(id), bytes as usize),
-                );
+                if self
+                    .frame
+                    .allocate(self.resources, buffer(id), bytes as usize)
+                {
+                    return 1;
+                }
+                #[cfg(feature = "display-uc8253")]
+                if matches!(id, Buffer::Scratch) && self.frame.owner.frame.gray.take().is_some() {
+                    return u32::from(self.frame.allocate(
+                        self.resources,
+                        buffer(id),
+                        bytes as usize,
+                    ));
+                }
+                return 0;
             }
             Command::BorrowScratch => {
                 #[cfg(feature = "reader-strips")]
@@ -303,6 +351,18 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
             }
             Command::GrayBase(mode) => {
                 op.mode = mode as u8;
+                #[cfg(feature = "display-uc8253")]
+                if !cfg!(feature = "reader-strips")
+                    && context.text_only()
+                    && context.text_aa()
+                    && !self.frame.owner.frame.page.get().inverted
+                    && physical.query(physical::Query::IsUc8253) != 0
+                {
+                    op.kind = physical::Kind::GrayBase as u8;
+                    let result = physical.operation(&op);
+                    self.prepare_gray();
+                    return result;
+                }
                 physical::Kind::GrayBase
             }
             Command::AbsoluteBase(mode) => {

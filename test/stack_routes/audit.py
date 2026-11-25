@@ -13,6 +13,7 @@ import hashlib
 
 import linked
 from dictionary_rebind import rebind
+from gray_routes import qualify as qualify_gray_routes
 from plugin_bindings import bind_file_get
 
 HERE = Path(__file__).resolve().parent
@@ -105,6 +106,8 @@ scratch_drop = "core::ptr::drop_glue::<xp_core::epub::cache::Scratch>"
 vec_drop = "core::ptr::drop_glue::<alloc::vec::Vec<u8>>"
 proof["scratch drop"] = {}
 if scratch_drop not in by_name:
+    if vec_drop not in by_name:
+        vec_drop = "<alloc::raw_vec::RawVec<u8> as core::ops::drop::Drop>::drop"
     body = (
         (work / "all-disassembly.txt").read_text().split("<" + vec_drop + ">:\n", 1)[1].split("\n\n", 1)[0]
     )
@@ -480,8 +483,92 @@ for original, checked, patch in (
     (canonical_attestations, work / "attestations-dictionary.json", "x3-default-attestations.patch"),
 ):
     result = subprocess.check_output(["patch", "-s", "-o", "-", str(original), str(HERE / patch)])
-    assert json.loads(result) == json.loads(checked.read_text()), patch
+    expected = json.loads(result)
+    # The compiler may fold BookCache's destructor or outline Protection::stream.
+    # Verify each altered edge before normalizing these two reference differences.
+    if old_stream not in by_name:
+        body = blocks[new_stream]
+        assert re.search(r"lw\s+s0,40\(s1\)", body)
+        assert len(re.findall(r"jalr\s+s0\n", body)) == 2
+        stream_leaf = next(l for l in leaves if l["field"] == "protection_stream")
+        assert stream_leaf["index"] == 10
+    if patch == "x3-default.patch":
+        if proof["teardown"]:
+            expected["routes"][route]["segments"].remove(dtor)
+        original_routes = json.loads(source.read_text())["routes"]
+        for label, row in expected["routes"].items():
+            chain = row["segments"]
+            original = original_routes[label]["segments"]
+            if inflate in by_name and inflate in original and inflate not in chain:
+                i = original.index(inflate)
+                caller, callee = original[i - 1], original[i + 1]
+                proof["inlined inflate"][label] = [call_edge(caller, inflate), call_edge(inflate, callee)]
+                chain.insert(chain.index(callee), inflate)
+            canonical_drop = "core::ptr::drop_glue::<alloc::vec::Vec<u8>>"
+            if canonical_drop in chain and vec_drop != canonical_drop:
+                i = chain.index(canonical_drop)
+                assert chain[i + 1] == "heap_caps_free"
+                call_edge(chain[i - 1], vec_drop)
+                chain[i] = vec_drop
+            if old_stream not in by_name and old_stream in chain:
+                i = chain.index(old_stream)
+                call_edge(chain[i-1], new_stream)
+                assert chain[i+1] == stream_leaf["function"]
+                chain[i] = new_stream
+    else:
+        actual = json.loads(checked.read_text())
+        if proof["teardown"]:
+            edge = next(r for r in actual["edges"] if r["caller"] == proof["teardown"][route]["caller"]
+                        and r["callee"] == proof["teardown"][route]["only_target"]["function"])
+            actual["edges"].remove(edge)
+        if old_stream not in by_name:
+            stream_edge = next(r for r in actual["edges"] if r["caller"] == new_stream and
+                            r["callee"] == stream_leaf["function"] and r["kind"] == "current typed callback")
+            actual["edges"].remove(stream_edge)
+        assert expected == actual, patch
+        continue
+    assert expected == json.loads(checked.read_text()), patch
+# These monomorphizations can fold into their caller or a sibling closure.
+text_read = "<xp_ffi::app::resources::Text>::read::<<xp_ffi::app::epub::book_owner::cache::Cursor>::text::{closure#0}>"
+proof["folded_render"] = {}
+for name, row in spec["routes"].items():
+    steps = row["segments"]
+    paint = "xp_ffi::page_render::direct::paint"
+    render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
+    if render in by_name and paint in steps:
+        i = steps.index(paint)
+        advance = "<xp_core::textm::native::Engine>::advance"
+        if steps[i+1:i+2] == [advance] and not any(c["name"] == advance for c in by_name[render]["calls"]):
+            canvas = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct> as xp_core::page::render::Canvas>::advance"
+            tail = instruction_edge(canvas, advance)
+            assert any("jr\t" in line for line in tail["instructions"])
+            proof["folded_render"].setdefault(name, []).append(tail)
+            steps.insert(i+1, canvas)
+        if i + 1 < len(steps) and any(c["name"] == steps[i+1] for c in by_name[render]["calls"]):
+            proof["folded_render"].setdefault(name, []).extend([call_edge(paint, render), call_edge(render, steps[i+1])])
+            steps.insert(i+1, render)
+    text = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct> as xp_core::page::render::Canvas>::text::{closure#0}"
+    emit = text + "::{closure#0}"
+    if text in steps:
+        i = steps.index(text)
+        if steps[i+1:i+2] == [emit] and not any(c["name"] == emit for c in by_name[text]["calls"]):
+            (via,) = {c["name"] for c in by_name[text]["calls"]
+                      if c["name"].startswith("xp_core::textm::draw::walk::<") and
+                      any(t["name"] == emit for t in by_name[c["name"]]["calls"])}
+            proof["folded_render"].setdefault(name, []).extend([call_edge(text, via), call_edge(via, emit)])
+            steps.insert(i+1, via)
+    if text_read not in by_name and text_read in steps:
+        i = steps.index(text_read)
+        # Cursor::text is folded into toc. Cursor::string also reaches both
+        # allocation leaves, so charge the deeper of the two physical paths.
+        helper = "<xp_ffi::app::epub::book_owner::cache::Cursor>::string"
+        proof["folded_render"].setdefault(name, []).extend([call_edge(steps[i-1], steps[i+1]),
+                                        call_edge(steps[i-1], helper), call_edge(helper, steps[i+1])])
+        steps[i] = helper
+routes_file.write_text(json.dumps(spec, indent=2) + "\n")
+(work / "rebind-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 routes, edges = linked.routes(cfg, work, inspection, leaves, calls)
+qualify_gray_routes(work, routes, by_name, blocks, call_edge)
 print(side, len(routes), "routes,", len(edges), "edges,", len(leaves), "leaf slots")
 
 

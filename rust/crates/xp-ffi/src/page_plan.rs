@@ -239,6 +239,8 @@ pub(super) unsafe fn render_plan<R: Resources>(
         scan_font: 0,
         scan_style: 0,
         observer: direct::observer(),
+        #[cfg(feature = "display-uc8253")]
+        gray: None,
         strip: Some(state),
         plan: None,
     };

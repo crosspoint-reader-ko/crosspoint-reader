@@ -27,6 +27,10 @@ impl Context for RenderContext<'_, '_> {
     fn has_images(&self) -> bool {
         !self.dither_images && self.page.has_images()
     }
+    #[cfg(feature = "display-uc8253")]
+    fn text_only(&self) -> bool {
+        !self.page.has_images()
+    }
     fn images_need_decode(&self) -> bool {
         self.page.info(self.access.owner.leaves).images_need_decode != 0
     }

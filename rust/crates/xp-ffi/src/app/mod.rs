@@ -1,6 +1,6 @@
 extern crate alloc;
 
-mod abi;
+pub(crate) mod abi;
 #[allow(dead_code, unused_imports)]
 mod bookmarks;
 // App-owned clipping storage shared by reader and retiring native callers.
@@ -26,7 +26,7 @@ mod input_ports;
 mod keyboard;
 mod network_modes;
 mod popup;
-mod resources;
+pub(crate) mod resources;
 mod result;
 mod runtime_ports;
 mod scene;

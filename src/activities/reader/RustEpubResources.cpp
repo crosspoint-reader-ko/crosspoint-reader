@@ -91,6 +91,8 @@ uint32_t physicalRenderQuery(GfxRenderer& renderer, uint8_t query) {
   switch (query) {
     case XP_EPUB_RENDER_IS_BW:
       return renderer.getRenderMode() == GfxRenderer::BW;
+    case XP_EPUB_RENDER_IS_UC8253:
+      return display.getController() == HalDisplay::Controller::UC8253;
     case XP_EPUB_RENDER_IS_X3:
       return gpio.deviceIsX3();
     case XP_EPUB_RENDER_IS_UC8279:

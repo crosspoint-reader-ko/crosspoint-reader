@@ -20,6 +20,8 @@ pub(crate) enum Query {
     Inverted,
     #[cfg_attr(not(feature = "reader-strips"), allow(dead_code))]
     Width,
+    #[cfg(feature = "display-uc8253")]
+    IsUc8253,
 }
 
 #[repr(u8)]

@@ -143,7 +143,8 @@ def data_for(a, b):
                 if r["field"] == "protection_stream"
             )
             assert leaf["index"] == 10 and leaf["function"] == b
-            if line.endswith("jalr\ts7") and any("lw\ts7,40(s0)" in l for l in lines[:i]):
+            if any(line.endswith(f"jalr\t{dst}") and any(f"lw\t{dst},40({base})" in prev for prev in lines[:i])
+                   for dst, base in (("s7", "s0"), ("s0", "s1"))):
                 sites.append(pc(i))
             assert "<" + b + ">" in dis
             result = {
@@ -172,6 +173,8 @@ bindings = json.loads((Path(__file__).parent / "data/sync-bindings.json").read_t
 proof = []
 for binding in bindings:
     caller, target = binding["caller"], binding["callee"]
+    if caller == "<xp_ffi::app::epub::book_owner::Protection>::stream" and (caller, target) not in edges:
+        caller = "xp_ffi::app::epub::book_owner::protection::stream"
     proof.append(data_for(caller, target))
 (out / "sync-binding-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 print(len(proof), "sync bindings verified")

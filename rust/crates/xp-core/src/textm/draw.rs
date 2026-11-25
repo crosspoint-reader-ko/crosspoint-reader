@@ -19,6 +19,8 @@ pub struct Placement {
     pub scale_den: u8,
 }
 
+// Keep the glyph walker off its caller's stack while acquiring visual text.
+#[cfg_attr(target_arch = "riscv32", inline(never))]
 pub fn walk(
     face: &mut impl FontFace,
     mut text: impl Iterator<Item = u32> + Clone,

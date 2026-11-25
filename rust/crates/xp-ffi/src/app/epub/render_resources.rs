@@ -124,6 +124,8 @@ impl Slot {
 }
 
 struct Frame {
+    #[cfg(feature = "display-uc8253")]
+    gray: core::cell::RefCell<Option<crate::page_render::gray::GrayPlan>>,
     lsb: Slot,
     msb: Slot,
     scratch: Slot,
@@ -178,6 +180,8 @@ impl StripFrame {
 }
 impl Frame {
     unsafe fn initialize(out: *mut Self) {
+        #[cfg(feature = "display-uc8253")]
+        ptr::addr_of_mut!((*out).gray).write(core::cell::RefCell::new(None));
         ptr::addr_of_mut!((*out).lsb).write(Slot::empty());
         ptr::addr_of_mut!((*out).msb).write(Slot::empty());
         ptr::addr_of_mut!((*out).scratch).write(Slot::empty());
@@ -501,6 +505,8 @@ impl FrameLease<'_> {
 impl Drop for FrameLease<'_> {
     fn drop(&mut self) {
         let frame = &self.owner.frame;
+        #[cfg(feature = "display-uc8253")]
+        frame.gray.take();
         frame.scratch.release();
         frame.msb.release();
         frame.lsb.release();
@@ -524,4 +530,12 @@ impl Drop for FrameLease<'_> {
 }
 
 #[cfg(all(target_pointer_width = "32", not(feature = "reader-strips")))]
-const _: () = assert!(core::mem::size_of::<PageResources>() == 160);
+const _: () = assert!(
+    core::mem::size_of::<PageResources>()
+        == 160
+            + if cfg!(feature = "display-uc8253") {
+                64
+            } else {
+                0
+            }
+);
