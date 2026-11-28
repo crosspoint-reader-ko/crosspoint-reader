@@ -1,0 +1,58 @@
+# FBF-5 round-one archive checks
+
+Use Python 3.11 or newer. Set REPO to the firmware checkout, TIP to the full clean candidate Git SHA, CLI to the emulator CLI and STAGE to a new measurement directory. The tools use the checkout's panel_reference wire, heap, successful-script and flash checks and its simple_screen_wire band-index check. The paths in the commands below can be absolute or relative.
+
+## Build pins
+
+For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partitions.bin and boot_app0.bin under STAGE/images/BOARD/ROLE. Record the pin from the build directory before capturing the candidate. Keep an independent copy of STAGE/pins and of the profile worker's frozen-base.json. If the build was relocated, pass the exact original emulator image path with --recorded-image. The original run records are read without accessing that path on the verification machine.
+
+```sh
+python3 pin_image.py "$REPO" c3 release "$TIP" "$BUILD" "$STAGE/pins/c3/release.json" --cli "$CLI"
+```
+
+The C3 roles are base, release and compare. X4 Pro and Picco use board names x4pro and picco and roles base and release. The base source for all three is 3c2d128be1bcaa2b24922638e5b8c2b95f50e6df. The three historical unit-base ELFs have frozen digests. The ESP application descriptor ties the SHA-256 of the ELF to the actual boot application. Each independent pin includes the five member hashes, build source, ELF directory, and per-machine composed flash hashes. C3 pins cover X3 and X4. The UC8279d workload runs the same C3 image on X3 with the controller override. The verifier checks both the emulator ELF and the heap observer ELF in each raw start record.
+
+## Measurements
+
+Stage the base first for each case. The generation command checks the source capture before copying the retained files and excludes disposable emulator cards. The clock base needs its symbolized requests.json or requests.json.gz. The two unsupported-panel base and release roles need their measured spans.txt. The timed cases need the QMP burst.json. The S3 cases need all referenced frame PNGs and frames.json. All roles need complete raw heap traces, heap completion receipts, run and console records, script and PNG checkpoints. All C3 roles also need complete wire traces.
+
+```sh
+python3 admit_run.py "$STAGE" general base "$RAW_BASE" --repo "$REPO" --candidate "$TIP"
+python3 admit_run.py "$STAGE" general release "$RAW_RELEASE" --repo "$REPO" --candidate "$TIP"
+```
+
+| Cases | Roles |
+| --- | --- |
+| general, controls, clock, bluetooth, koreader, status-cache, home-fixture, sync-fixture | base, release, compare |
+| all-six, footnotes, popup, automatic-idle, paced-burst, timed, uc8279d, x4 | base, release, compare |
+| timed-repeat, x4pro-sections, x4pro-settled, picco-sections | base, release |
+
+There are 56 required captures in 20 cases. The seven keys in paced-burst.txt match the guest-timed burst sequence. Each paced key is followed by wait-quiet:2. The automatic-idle case preserves the prior CLI workload with its 200 ms quiet interval. Timed and timed-repeat use the emulator's guest clock, zero automatic quiet interval and a single QMP batch of seven 150 ms presses with 150 ms gaps. The verifier checks the guest-clock receipt and raw captured stream. The original preliminary host-issued zero-quiet experiment is outside this fixed final measurement matrix.
+
+Every release wire stream is compared directly with the corresponding base. The second release timed burst is also compared with the first independent base. Every paced diagnostic stream is compared directly with its base. The diagnostic guest-timed report includes both full stream sizes, equality, 1-based inclusive CS and refresh intervals, and the digests of differing refresh groups. It tests every possible single contiguous deletion in the base at both CS and refresh boundaries. An empty deletion list means a single omission cannot explain the difference. Independent wire comparisons always include the reset sequence with timestamps normalized by panel_reference.
+
+The S3 check reads each named PNG and all 19 Settings frame PNGs, the refresh activity order, and every heap request. It reports the activities before Settings. The original X4 Pro sections workload can differ during Home startup. The X4 Pro settled and Picco pairs must also agree on whole-run refresh count.
+
+## Profiles
+
+Place the profile worker's complete output under STAGE/profiles. Required boards are X3, X4, X4PRO, X4CLASSIC, STICKY, METALIO_EINK4, PAPERMONO, EEGO_A4 and PICCO. Each base/tip pair includes the compiled binaries in bin/, the TSV, paint.requests, pixels.gz, and BOARD-result.json. Each compressed stream contains 288 complete packed frames. The verifier decompresses each role, checks its full byte length and SHA-256 against the separately frozen base, and sums allocator operations from the retained raw records. It also checks 24 section preparations, the binary and input hashes, their compiled Git/SDK/input identities, and the X3 candidate-only negative with the same rows and altered packed pixels.
+
+## Generation and independent recheck
+
+Run the regression suite and export only after the complete stage is present. The package command verifies the copied export, recomposes the boot flash for every role and records verified.json before publishing the new directory. Both verifier entry points check the whole matrix. verify_committed.py also checks that the recomputed results agree with the generation receipt. Neither entry point consumes a result index to decide which workloads to verify.
+
+```sh
+python3 test_archive.py "$REPO"
+python3 verify_archive.py "$STAGE" --repo "$REPO" --candidate "$TIP" --pins "$BUILD_PINS" --frozen-profiles "$FROZEN" --out "$RECEIPT"
+python3 package.py "$STAGE" --dest "$EXPORT" --repo "$REPO" --candidate "$TIP" --pins "$BUILD_PINS" --frozen-profiles "$FROZEN" --cli "$CLI"
+python3 "$EXPORT/tools/verify_committed.py" "$EXPORT" --repo "$REPO" --candidate "$TIP" --pins "$BUILD_PINS" --frozen-profiles "$FROZEN" --cli "$CLI"
+```
+
+The base-only profile freeze has SHA-256 714ebee8639540f802f757f42d230d10bd4e9c11fda76e8f5a9455df7aec917a. The verifier pins that digest and the generator input hash independently. The packaged pins and frozen file also permit offline replay. Supplying the independent copies checks their agreement with the export. A separate distribution SHA256SUMS can cover other report and audit files.
+
+The frozen workload reference can be regenerated from the prior FBF-5 evidence with the following command. It reads the original base run bytes and pins the ordered screenshot and wire digests. The explicit paced workload uses the same seven key transitions and expected wire as the fully settled prior automatic-idle base.
+
+```sh
+python3 freeze_workloads.py "$REPO" "$PRIOR" "$NEW_REFERENCE"
+cmp frozen-workloads.json "$NEW_REFERENCE"
+```
