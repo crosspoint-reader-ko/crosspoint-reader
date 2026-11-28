@@ -83,7 +83,7 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
     };
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     if strips {
-        prewarm_resident(&call);
+        render::prewarm(&call, || prewarm_status(&call));
         if let Some(committed) = bands::render(&call) {
             return committed;
         }
@@ -99,19 +99,17 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
 // Keep the temporary prewarm target out of both the ordinary and resident paint stacks.
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 #[inline(never)]
-fn prewarm_resident<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) {
-    render::prewarm(call, || {
-        if let Some(mut target) = unsafe { crate::page_render::gray::snapshot() } {
-            target.glyphs.buffer = core::ptr::NonNull::<u8>::dangling().as_ptr();
-            target.glyphs.buffer_len = 0;
-            target.glyphs.rows = 0;
-            call.replay
-                .context
-                .with_status_painter(false, |paint| paint(&mut target));
-        } else {
-            call.replay.context.status();
-        }
-    });
+fn prewarm_status<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) {
+    if let Some(mut target) = unsafe { crate::page_render::gray::snapshot() } {
+        target.glyphs.buffer = core::ptr::NonNull::<u8>::dangling().as_ptr();
+        target.glyphs.buffer_len = 0;
+        target.glyphs.rows = 0;
+        call.replay
+            .context
+            .with_status_painter(false, |paint| paint(&mut target));
+    } else {
+        call.replay.context.status();
+    }
 }
 
 fn buffer(value: Buffer) -> PlaneBuffer {
