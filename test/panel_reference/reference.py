@@ -41,7 +41,18 @@ def wire(path):
     return frames, resets, triggers
 
 
+def pack(first, repeat, output):
+    compare(first, repeat)
+    frames, _, _ = wire(first)
+    data = "\n".join("RESET 0" if frame == "RESET" else frame for frame in frames) + "\nEND\n"
+    with output.open("xb") as dest:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=dest, mtime=0) as stream:
+            stream.write(data.encode())
+
+
 def compare(first, second):
+    if first.samefile(second):
+        raise ValueError("wire comparison requires two independent files")
     base, _, triggers = wire(first)
     tip, _, _ = wire(second)
     for index, (old, new) in enumerate(zip_longest(base, tip)):
@@ -135,9 +146,10 @@ def allocations(path, resets, symbolize, panel_bytes=52272, *, verify_completion
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="mode", required=True)
-    pack = sub.add_parser("pack")
-    pack.add_argument("trace", type=Path)
-    pack.add_argument("output", type=Path)
+    pack_cli = sub.add_parser("pack")
+    pack_cli.add_argument("trace", type=Path)
+    pack_cli.add_argument("repeat", type=Path)
+    pack_cli.add_argument("output", type=Path)
     diff = sub.add_parser("compare")
     diff.add_argument("base", type=Path)
     diff.add_argument("candidate", type=Path)
@@ -148,9 +160,7 @@ def main():
     heap.add_argument("--baseline-scenario", choices=sorted(s.stem for s in Path(__file__).with_name("scenarios").glob("*.txt")))
     args = p.parse_args()
     if args.mode == "pack":
-        frames, _, _ = wire(args.trace)
-        data = "\n".join("RESET 0" if frame == "RESET" else frame for frame in frames) + "\nEND\n"
-        args.output.write_bytes(gzip.compress(data.encode(), mtime=0))
+        pack(args.trace, args.repeat, args.output)
         return
     if args.mode == "compare":
         compare(args.base, args.candidate)

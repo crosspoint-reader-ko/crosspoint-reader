@@ -26,6 +26,8 @@ class ReferenceTest(unittest.TestCase):
                 return path
             baseline = write("base", original)
             with contextlib.redirect_stdout(io.StringIO()):
+                compare(baseline, write("repeat", original))
+            with self.assertRaisesRegex(ValueError, "independent files"):
                 compare(baseline, baseline)
             for mutation in ([*original, command], original[1:], [plane, original[0], command],
                              [original[0], frame(1, b"\x02\x01"), command],
