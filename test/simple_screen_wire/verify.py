@@ -9,6 +9,9 @@ import sys
 
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "panel_reference"))
+from flash_image import check_flash, composed_sha256
+
 ROLES = ("base", "release", "comparison")
 
 
@@ -56,9 +59,12 @@ def check_identity(ref, role, pin, manifest, addr2line):
     return image
 
 
-def check_emulator_image(start, image):
+def check_emulator_image(start, image, flash_sha=None):
     require(Path(start["flash"]["app"]).resolve() == image / "firmware.bin"
             and Path(start["elf"]).resolve() == image / "firmware.elf", "wrong image in emulator start record")
+    if flash_sha is None:
+        flash_sha = composed_sha256(image, start["machine"])
+    check_flash(start, flash_sha)
 
 
 def verify_bands(console, expected, refreshes):
@@ -76,7 +82,7 @@ def verify_bands(console, expected, refreshes):
     require(completed == expected, f"expected comparisons at refreshes {expected}, observed {completed}")
 
 
-def verify_case(ref, folder, spec, image, role):
+def verify_case(ref, folder, spec, image, role, flash_sha):
     require((folder / "result.txt").read_text().strip() == "PASS", f"{folder}: capture failed")
     steps = folder / "steps.txt"
     emu = folder / "emu"
@@ -84,7 +90,7 @@ def verify_case(ref, folder, spec, image, role):
     events = ref.records(emu / "run.jsonl")
     ref.validate_steps(events, steps, emu)
     start = events[0]
-    check_emulator_image(start, image)
+    check_emulator_image(start, image, flash_sha)
     console = ref.records(emu / "console.jsonl")
     frames, resets, refreshes = ref.wire(folder / "wire.txt")
     require(len(resets) == 1 and spec["refreshes"] == refreshes == events[-1]["metrics"]["panel_refreshes"],
@@ -116,7 +122,7 @@ def verify_case(ref, folder, spec, image, role):
     return dict(cs=len(cs), refreshes=refreshes, shots=segments)
 
 
-def verify(root, pins, labels, ref, addr2line):
+def verify(root, pins, labels, ref, addr2line, cli=None):
     cases = read(HERE / "cases.json")
     require(len(cases) == 12 and sum(len(c["shots"]) for c in cases.values()) == 38, "wrong frozen inventory")
     distinct({role: p["firmware"] for role, p in pins.items()})
@@ -126,10 +132,11 @@ def verify(root, pins, labels, ref, addr2line):
         folder = root / labels[role]
         inventory(folder, cases)
         image = check_identity(ref, role, pins[role], read(folder / "firmware-id.json"), addr2line)
+        flash_sha = composed_sha256(image, "x3", cli)
         result[role] = {}
         for name, spec in cases.items():
             case = folder / name
-            measurements = verify_case(ref, case, spec, image, role)
+            measurements = verify_case(ref, case, spec, image, role, flash_sha)
             if role != "base":
                 ref.compare(root / labels["base"] / name / "wire.txt", case / "wire.txt")
                 require(measurements == result["base"][name], f"{case}: checkpoint differed")
@@ -145,9 +152,10 @@ if __name__ == "__main__":
     parser.add_argument("--addr2line", default="riscv32-esp-elf-addr2line")
     for role in ROLES:
         parser.add_argument("--" + role, required=True)
+    parser.add_argument("--cli", help="offline flash composer (default: EINK_CLI or eink-qemu on PATH)")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    result = verify(args.root, read(args.pins), {r: getattr(args, r) for r in ROLES}, panel_reference(args.reference_root), args.addr2line)
+    result = verify(args.root, read(args.pins), {r: getattr(args, r) for r in ROLES}, panel_reference(args.reference_root), args.addr2line, args.cli)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     for role, cases in result.items():
         print(role, len(cases), "cases,", sum(c["cs"] for c in cases.values()), "CS frames,",

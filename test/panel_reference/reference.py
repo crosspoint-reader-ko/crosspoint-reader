@@ -13,7 +13,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 
-def wire(path):
+def wire(path, refresh_command=0x12):
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt") as stream:
         rows = stream.read().splitlines()
@@ -34,7 +34,7 @@ def wire(path):
             octets = bytes.fromhex(commands)
             if len(octets) > int(size):
                 raise ValueError(f"{path}: invalid command length")
-            triggers += octets.count(0x12)
+            triggers += octets.count(refresh_command)
         frames.append(line)
     if not triggers:
         raise ValueError(f"{path}: no display refresh")
@@ -50,15 +50,17 @@ def pack(first, repeat, output):
             stream.write(data.encode())
 
 
-def compare(first, second):
+def compare(first, second, refresh_command=0x12):
     if first.samefile(second):
         raise ValueError("wire comparison requires two independent files")
-    base, _, triggers = wire(first)
-    tip, _, _ = wire(second)
+    base, _, triggers = wire(first, refresh_command)
+    tip, _, _ = wire(second, refresh_command)
     for index, (old, new) in enumerate(zip_longest(base, tip)):
         if old != new:
             raise ValueError(f"first difference at record {index}: {old} -> {new}")
-    print(f"{len(base) - base.count('RESET')} CS frames equal, {triggers} refresh triggers")
+    count = len(base) - base.count("RESET")
+    print(f"{count} CS frames equal, {triggers} refresh triggers")
+    return count, triggers
 
 
 def heap_records(path, resets, verify_completion):

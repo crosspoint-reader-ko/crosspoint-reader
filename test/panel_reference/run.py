@@ -7,6 +7,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+from flash_image import check_flash, composed_sha256
 from reference import compare, pack, wire
 
 ui = Path(__file__).resolve().parents[1] / "ui_screens"
@@ -155,7 +156,7 @@ def validate_launch(start, a):
         raise ValueError("CLI ran with unexpected inputs or output directory")
 
 
-def validate_run(out, scenario, expected, addr2line, firmware, permanent):
+def validate_run(out, scenario, expected, addr2line, firmware, permanent, flash_sha):
     wire_path = out / "wire.txt"
     manifest = json.loads((out / "capture.json").read_text())
     steps = records(out / "emu" / "run.jsonl")
@@ -169,6 +170,7 @@ def validate_run(out, scenario, expected, addr2line, firmware, permanent):
     observed.update(tools=tools, protocol=protocol())
     if manifest != observed or sha(out / "emu/script.txt") != spec["script_sha256"]:
         raise ValueError("capture identity, workload or recorded content mismatch")
+    check_flash(steps[0], flash_sha)
     validate_steps(steps, script, out / "emu")
     _, resets, triggers = wire(wire_path)
     console = records(out / "emu" / "console.jsonl")
@@ -273,8 +275,10 @@ def golden_metadata(scenario, manifest, trace):
 
 
 def finish(a, expected):
+    flash_sha = composed_sha256(a.firmware, "x3", a.cli)
+
     def validate(out):
-        return validate_run(out, a.scenario, expected, a.addr2line, a.firmware, a.permanent)
+        return validate_run(out, a.scenario, expected, a.addr2line, a.firmware, a.permanent, flash_sha)
 
     manifest = validate(a.out)
     trace = a.goldens / (a.scenario + ".txt.gz")

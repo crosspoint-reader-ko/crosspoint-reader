@@ -1,8 +1,11 @@
 from pathlib import Path
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from verify import check_identity, distinct, inventory, read, verify_bands
+from verify import HERE, check_emulator_image, panel_reference, check_identity, distinct, inventory, read, verify_bands
 
 
 class SimpleScreenWire(unittest.TestCase):
@@ -36,6 +39,45 @@ class SimpleScreenWire(unittest.TestCase):
             check_identity(Reference, "base", base, hashes["release"], "addr2line")
         with self.assertRaisesRegex(ValueError, "independent image pins"):
             check_identity(Reference, "base", dict(base, firmware=hashes["release"]), hashes["release"], "addr2line")
+
+    def test_paced_start_digest_at_the_same_paths(self):
+        image = Path("/firmware")
+        start = {"flash": {"app": str(image / "firmware.bin"), "sha256": "1" * 64},
+                 "elf": str(image / "firmware.elf")}
+        check_emulator_image(start, image, "1" * 64)
+        start["flash"]["sha256"] = "2" * 64
+        with self.assertRaisesRegex(ValueError, "recorded flash digest"):
+            check_emulator_image(start, image, "1" * 64)
+
+    def test_x4_parser_checks_common_record_syntax_with_its_refresh_command(self):
+        ref = panel_reference(HERE.parent / "panel_reference")
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = (Path(tmp) / name for name in ("base", "candidate"))
+            first.write_text("RESET 1\n20 1 " + "0" * 64 + "\nEND\n")
+            second.write_bytes(first.read_bytes())
+            self.assertEqual(ref.compare(first, second, 0x20), (1, 1))
+            for file in (first, second):
+                file.write_text(file.read_text().replace("20 1", "20 0"))
+            with self.assertRaisesRegex(ValueError, "command length"):
+                ref.compare(first, second, 0x20)
+
+    def test_buffered_entry_rejects_two_directories_sharing_one_wire_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base, candidate = root / "base", root / "release"
+            base.mkdir()
+            candidate.mkdir()
+            (base / "wire.txt").write_text("RESET 1\n20 1 " + "0" * 64 + "\nEND\n")
+            (candidate / "wire.txt").hardlink_to(base / "wire.txt")
+            pins = {r: {"firmware": {"firmware.bin": str(i) * 64, "firmware.elf": str(i + 2) * 64}}
+                    for i, r in enumerate(("base", "release"))}
+            (root / "pins.json").write_text(json.dumps(pins))
+            result = subprocess.run([sys.executable, HERE / "buffered.py", base, candidate, base / "firmware.elf",
+                                     candidate / "firmware.elf", "nm", root / "report.json", "--panel", "x4",
+                                     "--pins", root / "pins.json"], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("wire comparison requires two independent files", result.stderr)
+            self.assertFalse((root / "report.json").exists())
 
     def test_each_required_refresh_compares_the_last_row(self):
         done = {"line": "Wait complete:  X3_DRF"}

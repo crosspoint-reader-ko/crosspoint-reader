@@ -83,6 +83,8 @@ for scenario in settings-popup keyboard reader toolbar image sleep file-transfer
 done
 ```
 
+Offline validation recomposes flash from the supplied firmware directory with `--cli "$EINK_CLI"` (or `EINK_CLI` in the environment, or `eink-qemu` on PATH) and checks its digest against the recorded boot. Keep the bootloader, partition table and boot_app0 inputs with the application and ELF.
+
 Add `--check-only` to validate an existing capture against the supplied source, app, ELF and reference. Each `allocations.json` lists block addresses, sizes, owner stacks, reset epochs and allocation/free event numbers. Reset ends the live blocks in the preceding epoch. The heap plugin writes `heap.bin.done` on clean shutdown after flushing and closing the event file. Both the current baseline inventory and `--permanent 0` require its count, digest and time bounds to agree with the trace and resets.
 
 | Script | Reached in the emulator | CS frames | Refresh triggers |

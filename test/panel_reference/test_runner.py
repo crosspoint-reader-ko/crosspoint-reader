@@ -60,6 +60,10 @@ class RunnerTest(unittest.TestCase):
                                wire_plugin=self.tools / "wire", heap_plugin=self.tools / "heap", addr2line="addr2line")
 
     def emulate(self, cmd, **kwargs):
+        if cmd[1] == "flash":
+            assert cmd[2:4] == ["--machine", "x3"]
+            cmd[-1].write_bytes(b"synthetic flash" + (cmd[-2] / "firmware.bin").read_bytes())
+            return SimpleNamespace(returncode=0)
         if cmd[2] == "heap":
             return SimpleNamespace(stdout=b"[]\n")
         emu = cmd[cmd.index("--out") + 1]
@@ -74,7 +78,8 @@ class RunnerTest(unittest.TestCase):
             if arg == "--put":
                 host, dest = cmd[i + 1].split("=")
                 staged.append({"host": host, "card_dir": dest})
-        rows = [{"type": "start", "run_dir": str(emu), "flash": {"app": str(fw / "firmware.bin")},
+        flash_sha = hashlib.sha256(b"synthetic flash" + (fw / "firmware.bin").read_bytes()).hexdigest()
+        rows = [{"type": "start", "run_dir": str(emu), "flash": {"app": str(fw / "firmware.bin"), "sha256": flash_sha},
                  "elf": str(fw / "firmware.elf"), "machine": "x3", "qemu": qemu, "card": {"staged": staged}}]
         acts = {"connectivity": "Settings", "koreader-settings": "KOReaderSettings", "keyboard-text": "KeyboardEntry"}
         console = [{"line": "-> UC8253", "t": 0}, {"line": "Starting CrossPoint version " + run.BANNER, "t": 0}]
@@ -160,6 +165,19 @@ class RunnerTest(unittest.TestCase):
         self.c.firmware = self.make_firmware("other", self.c.source)
         with self.assertRaisesRegex(ValueError, "capture identity"):
             self.qualify(self.c)
+
+    def test_check_only_rejects_stale_flash_even_with_updated_manifest(self):
+        self.capture(self.a)
+        log = self.a.out / "emu/run.jsonl"
+        rows = run.records(log)
+        rows[0]["flash"]["sha256"] = "0" * 64
+        log.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        path = self.a.out / "capture.json"
+        manifest = json.loads(path.read_text())
+        manifest["files"]["emu/run.jsonl"] = run.sha(log)
+        run.save(path, manifest)
+        with self.assertRaisesRegex(ValueError, "recorded flash digest"):
+            self.qualify(self.a)
 
     def test_check_only_changed_app(self):
         self.capture(self.c)
