@@ -47,8 +47,12 @@ build_flags =
   -DXP_FBF_COMPARE=1
 """)
     build_dir = args.build_dir.resolve()
-    subprocess.run(["pio", "run", "-c", str(config), "-e", "fbf3_wire", "-e", "fbf3_compare", "-j", str(args.jobs)],
-                   cwd=repo, env={**os.environ, "PLATFORMIO_BUILD_DIR": str(build_dir)}, check=True)
+    env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir))
+    # The qualification config lives outside the checkout. Bind its inputs to the commit being tagged.
+    for directory in ("src", "include", "lib"):
+        env[f"PLATFORMIO_{directory.upper()}_DIR"] = str(repo / directory)
+    subprocess.run(["pio", "run", "--project-dir", str(repo), "-c", str(config), "-e", "fbf3_wire", "-e",
+                    "fbf3_compare", "-j", str(args.jobs)], cwd=repo, env=env, check=True)
     if clean_commit(repo) != source:
         raise ValueError("source changed during the paired build")
     for role, env in (("release", "fbf3_wire"), ("comparison", "fbf3_compare")):
