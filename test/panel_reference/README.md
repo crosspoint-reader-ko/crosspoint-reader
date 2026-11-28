@@ -38,53 +38,76 @@ ctest --test-dir build/reference-strips --output-on-failure -R '^PageGolden$'
 
 ## Emulator capture and comparison
 
-Use the eink-qemu CLI, its matching plugin headers and build, GLib, the emulator's `contrib/plugins/libheaptrace`, and the RISC-V addr2line from the firmware toolchain. Build the observer once. On macOS:
+Each scenario starts with a fresh generated SD card, UC8253 and a frozen RTC. Capture manifests bind the app image and ELF, source commit, staged media, script, four tool binaries, observer sources and evidence files. The runner checks every scripted action and shot, the successful final record, and the reached activities. The Settings picker also has a frozen screenshot. Each packed reference has a companion JSON manifest.
+
+Set `QEMU_SRC` to the eink-qemu checkout at `d1b24a5fbc1bbae7ea31075460f63cd4c989c1dc` and `EINK_CLI` to the CLI executable. The measured CLI was 0.9.1-133cc530. Use a host with GLib, pkg-config, a C compiler, Python, and the RISC-V addr2line from the firmware toolchain. Build both plugins from the reader root in a fresh run directory.
 
 ```sh
-ref=test/panel_reference
-cc -shared -undefined dynamic_lookup -I"$QEMU_SRC/include/plugins" \
-  $(pkg-config --cflags --libs glib-2.0) "$ref/wire.c" -o /tmp/x3-wire.dylib
+ref="$PWD/test/panel_reference"
+RUN=$(mktemp -d)
+ADDR2LINE="$HOME/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line"
+sh "$ref/build_plugins.sh" "$QEMU_SRC" "$RUN/plugins"
+
+panel_run() {
+  python3 "$ref/run.py" "$@" --addr2line "$ADDR2LINE" --cli "$EINK_CLI" --qemu "$QEMU_SRC/build" \
+    --wire-plugin "$RUN/plugins/wire.so" --heap-plugin "$RUN/plugins/heap.so"
+}
 ```
 
-On Linux use `-shared -fPIC` and a `.so` extension. Supply the CLI's firmware directory (flash images plus the matching ELF). From the firmware root:
+The frozen base is the ordinary X3 `default` firmware at reader `5caf54ee92866801067edfd8a271b0aee8bb0319` and SDK `50ba72b70d7556563bb869f2b1cf0714b244c8f6`. The exact app and matching ELF are in `render-lab/fbf/fbf1/base-x3-5caf54ee9.tar.gz` in the evidence archive. Its SHA-256 is `a896e3a5627b6c203d3126501a0c97be2323e8a467e8b0f0e6e5994f9f748af3`. Set `BASE_ARCHIVE` to its location. Regenerate the seven references in a new directory using two independent base runs per scenario.
 
 ```sh
+set -e
+BASE_SOURCE=5caf54ee92866801067edfd8a271b0aee8bb0319
+BASE_FW="$RUN/frozen-firmware"
+GOLDENS="$RUN/goldens"
+mkdir -p "$BASE_FW" "$RUN/base-a" "$RUN/base-b"
+tar -xzf "$BASE_ARCHIVE" -C "$BASE_FW"
 for scenario in settings-popup keyboard reader toolbar image sleep file-transfer; do
-  python3 "$ref/run.py" "$scenario" --cli "$EINK_CLI" --qemu "$QEMU_SRC/build" \
-    --firmware "$FW" --wire-plugin /tmp/x3-wire.dylib \
-    --heap-plugin "$QEMU_SRC/build/contrib/plugins/libheaptrace.dylib" \
-    --addr2line "$HOME/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line" \
-    --out "$RUN/$scenario" || exit 1
+  panel_run "$scenario" --base --source "$BASE_SOURCE" --firmware "$BASE_FW" --out "$RUN/base-a/$scenario"
+  panel_run "$scenario" --base --source "$BASE_SOURCE" --firmware "$BASE_FW" --out "$RUN/base-b/$scenario" \
+    --pack-with "$RUN/base-a/$scenario" --goldens "$GOLDENS"
 done
 ```
 
-Use a fresh output directory per run. To check an existing capture, pass `--check-only` with the scenario, output directory, firmware and addr2line. The script checks the reached activities, controller refresh count, reset count, allocation inventory, and exact CS records. `allocations.json` lists the block address, requested bytes, symbolized call stack, reset epoch and allocation/free event numbers. Pass `--permanent 0` to require zero surviving large allocations per boot after the X3 conversion.
-
-The golden firmware is the ordinary `default` build of reader `5caf54ee9`, SDK `50ba72b70d7556563bb869f2b1cf0714b244c8f6`. Its compiled version string is `2.0.0-dev-serialx/fbf-1-reference-5caf54ee9`. Pin this string for paired measurements: it appears on the boot splash and in Settings. Each golden includes those pixels. To regenerate the reference, build `pio run -e default` at that revision with the reference branch name. To test another branch, put the following two lines in an absolute-path header outside the source tree and add `-include /absolute/path/to/banner.h` to that build's existing flags. This freezes the visible input while the comparator still checks every byte.
+For a candidate, build with the same visible version label because it appears on the splash and in Settings. Put these lines in `banner.h` outside the reader source tree.
 
 ```c
 #undef CROSSPOINT_VERSION
 #define CROSSPOINT_VERSION "2.0.0-dev-serialx/fbf-1-reference-5caf54ee9"
 ```
- Firmware SHA-256 is `c86a12167e8bfd4637d311986a5f7efd772ce1ee465b0f7e26c91164604c1f2a`. CLI 0.9.1-133cc530 SHA-256 is `af12104e0fcd1c9ee22fd7e1db5c9085cde212f50843975cbcb5973a15fa91f7`. The QEMU executable used here has SHA-256 `7b3d85928d792b1a64adcd550f378a34297c2b30516fb7b50586872ee058bad9`.
+
+Use `PLATFORMIO_BUILD_FLAGS="-include /absolute/path/to/banner.h" pio run -e default` at the candidate commit. Supply its flash images and ELF in `CANDIDATE_FW` and its full source commit in `CANDIDATE_SOURCE`. Use the checked-in goldens with the recorded tools, or the pair regenerated above when using a different host build of the tools.
+
+```sh
+mkdir -p "$RUN/candidate"
+for scenario in settings-popup keyboard reader toolbar image sleep file-transfer; do
+  panel_run "$scenario" --source "$CANDIDATE_SOURCE" --firmware "$CANDIDATE_FW" --out "$RUN/candidate/$scenario" \
+    --goldens "$GOLDENS"
+done
+```
+
+Add `--check-only` to validate an existing capture against the supplied source, app, ELF and reference. Each `allocations.json` lists block addresses, sizes, owner stacks, reset epochs and allocation/free event numbers. Reset ends the live blocks in the preceding epoch. The heap plugin writes `heap.bin.done` on clean shutdown after flushing and closing the event file. Both the current baseline inventory and `--permanent 0` require its count, digest and time bounds to agree with the trace and resets.
 
 | Script | Reached in the emulator | CS frames | Refresh triggers |
 | --- | --- | ---: | ---: |
-| settings-popup | Boot, Home navigation, Settings, sleep picker | 151 | 9 |
-| keyboard | Connectivity, KOReader settings, text keyboard | 235 | 16 |
-| reader | Boot to Home, file browser, cold open, turns 1–12, reader menu, return to Home, warm open at page 12 | 1,686 | 48 |
-| toolbar | Toolbar open and dismissal over a reader page | 360 | 14 |
-| image | Cold EPUB page with a decoded 96 × 128 PNG | 249 | 11 |
-| sleep | Sleep paint, deep sleep, new boot and wake to Home | 236 | 12 |
-| file-transfer | Access-point mode and running File Transfer server | 163 | 10 |
+| settings-popup | Boot, Home navigation, Settings, sleep picker | 152 | 9 |
+| keyboard | Connectivity, KOReader settings, text keyboard | 236 | 16 |
+| reader | Boot to Home, file browser, cold open, turns 1–12, reader menu, return to Home, warm open at page 12 | 1,687 | 48 |
+| toolbar | Toolbar open and dismissal over a reader page | 361 | 14 |
+| image | Cold EPUB page with a decoded 96 × 128 PNG | 250 | 11 |
+| sleep | Sleep paint, deep sleep, new boot and wake to Home | 238 | 12 |
+| file-transfer | Access-point mode and running File Transfer server | 164 | 10 |
 
 The baseline has one 52,272-byte framebuffer per boot. The toolbar backup consists of six 8,000-byte blocks and one 4,272-byte tail. Dismissing it frees all seven. The PNG decoder allocates and frees 32,768 bytes. The heap check reports every request of at least 26,136 bytes, and additionally tracks smaller blocks with the known backup owner. Sleep ends the first framebuffer lifetime at reset. All named scenarios were reachable. Glass appearance and real wake hardware require a device.
 
-Each wire record contains all command bytes in that CS interval (hex, or a dash for none), byte count, and SHA-256 over ordered pairs of D/C value and transmitted byte. Empty intervals are significant. FIFO refill timing is outside the equality check. DMA, non-byte-aligned launches, simultaneous SD/panel selection and unfinished captures fail. RESET records separate boots. The raw reset timestamps align the heap plugin's clock to the wire observer. Packing removes only host timestamps.
+Each wire record contains the command bytes, total byte count and SHA-256 over the ordered D/C and byte pairs for one chip-select interval. An empty interval counts. The observer tracks GPIO output enables and pull-ups, FIFO refills and reads of the hardware completion bit. It rejects a selected busy launch, stale FIFO, early CS or D/C transition, unsupported DMA, partial byte and unfinished transfer. Reset markers align the wire observer and heap plugin clocks. Packed references normalize only reset timestamps.
+
+Run the fault-injection guests against the actual GPSPI model and newly built wire plugin.
 
 ```sh
-python3 "$ref/reference.py" compare "$RUN/reader/wire.txt" "$REPEAT/reader/wire.txt"
-python3 "$ref/reference.py" pack "$RUN/reader/wire.txt" "$ref/goldens/reader.txt.gz"
+python3 "$ref/test_wire.py" --cc "${ADDR2LINE%addr2line}gcc" \
+  --qemu "$QEMU_SRC/build/qemu-system-riscv32" --plugin "$RUN/plugins/wire.so"
 ```
 
-`PanelReferenceReaders` exercises split CS, commands, D/C changes, payload reordering, missing uploads, refresh count, allocation threshold, realloc, free and pointer reuse after reset. Emulator captures and the optional decoded-image lane run separately from fast CI.
+The positive guest checks the hand-calculated digest. The negative guests trigger a peripheral busy drop, two early CS releases and stale FIFO reuse. Dropped or shortened payloads still issue a refresh and must fail byte comparison. `PanelReferenceReaders` runs the fast Python rejection checks. `ReaderPopupStripOriginRejection` checks that shifting the progress fill to the wrong strip fails the guarded pixel differential. Emulator scenarios and the decoded-image matrix run separately.

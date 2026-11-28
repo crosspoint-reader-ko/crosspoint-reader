@@ -1,5 +1,5 @@
 Base: eink-qemu d1b24a5fbc1bbae7ea31075460f63cd4c989c1dc, contrib/plugins/heaptrace.c
-Source SHA-256: eb576d66586b22427a52555e9f0cba38446d5cf3b5b5d8ff2c20ae45aacbc2
+build_plugins.sh verifies the upstream source digest before applying this patch.
 
 --- heaptrace.c
 +++ heaptrace.c
