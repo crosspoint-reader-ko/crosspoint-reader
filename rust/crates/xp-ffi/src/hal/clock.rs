@@ -18,7 +18,7 @@ pub struct Calendar {
 #[repr(C)]
 pub struct Services {
     ctx: *mut c_void,
-    read: unsafe extern "C" fn(*mut c_void, *mut Calendar) -> bool,
+    read: Option<unsafe extern "C" fn(*mut c_void, *mut Calendar) -> bool>,
     millis: unsafe extern "C" fn() -> u32,
 }
 #[no_mangle]
@@ -56,6 +56,7 @@ pub unsafe extern "C" fn xp_hal_clock_read(
     }
     let now = (s.millis)();
     if c.last_poll_ms == 0 || now.wrapping_sub(c.last_poll_ms) >= 10000 {
+        let Some(read) = s.read else { return false };
         let mut date = Calendar {
             year: 0,
             month: 0,
@@ -64,7 +65,7 @@ pub unsafe extern "C" fn xp_hal_clock_read(
             minute: 0,
             second: 0,
         };
-        if (s.read)(s.ctx, &mut date) {
+        if read(s.ctx, &mut date) {
             c.utc = xp_hal_clock_epoch(&date);
             c.cached = true;
         } else if !c.cached {

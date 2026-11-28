@@ -43,11 +43,12 @@ mod status_paint {
         super::PAINT.with(|p| p.borrow_mut().push((*f, *value)));
     }
 }
-unsafe extern "C" fn facts(out: *mut Facts) {
+unsafe extern "C" fn facts(out: *mut Facts, _: bool) -> bool {
     READS.with(|n| n.set(n.get()+1));
     out.write(Facts { marker: 0x1357 });
+    true
 }
-struct Leaves { status_facts: unsafe extern "C" fn(*mut Facts) }
+struct Leaves { status_facts: unsafe extern "C" fn(*mut Facts, bool) -> bool }
 struct ResourceAccess<'a>(PhantomData<&'a ()>);
 struct State { bookmarked: bool }
 struct ReaderSection;
@@ -59,7 +60,9 @@ mod dispatch {
         fn model<T>(&self, f: impl FnOnce(&State) -> T) -> T { f(&State { bookmarked: self.bookmarked }) }
         fn section(&self, _: &ResourceAccess<'_>) -> Option<bool> { self.section_value }
         fn with_status(&self, access: &ResourceAccess<'_>, draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus)) {
-            self.paint_status_title(access, &self.status_facts(), &self.value, app_abi::Text(b"replacement"), draw);
+            let mut facts = MaybeUninit::uninit();
+            assert!(self.status_facts(&mut facts, false));
+            self.paint_status_title(access, unsafe { facts.assume_init_ref() }, &self.value, app_abi::Text(b"replacement"), draw);
         }
         METHODS
     }
@@ -95,16 +98,19 @@ mod publication {
     }
     struct Session {
         sample: Cell<u8>,
+        fresh: Cell<bool>,
         published: RefCell<Vec<(Option<i32>, bool, u8)>>,
     }
     struct Access<'a> { owner: &'a Session }
     impl Session {
-        fn sample_status(&self, _: &Access<'_>, publish: impl FnOnce(Option<i32>, bool, u8),
-                         draw: &mut impl FnMut(&u8, &())) {
+        fn sample_status(&self, _: &Access<'_>, cached_only: bool, publish: impl FnOnce(Option<i32>, bool, u8),
+                         draw: &mut impl FnMut(&u8, &())) -> bool {
             let n = self.sample.get() + 1;
             self.sample.set(n);
+            if cached_only && !self.fresh.get() { return false; }
             publish(Some(i32::from(n)), true, n);
             draw(&n, &());
+            true
         }
         fn publish_status(&self, percent: Option<i32>, shown: bool, note: u8) {
             self.published.borrow_mut().push((percent, shown, note));
@@ -117,7 +123,7 @@ mod publication {
     }
     #[test]
     fn refused_sample_publishes_neither_progress_nor_radio_note() {
-        let session = Session { sample: Cell::new(0), published: RefCell::new(Vec::new()) };
+        let session = Session { sample: Cell::new(0), fresh: Cell::new(true), published: RefCell::new(Vec::new()) };
         let access = Access { owner: &session };
         let ctx = context::Context { access: &access };
         let mut scratch = 0;
@@ -129,6 +135,8 @@ mod publication {
         assert_eq!(visible, 2);
         assert_eq!(*session.published.borrow(), [(Some(2), true, 2)]);
         assert!(ctx.with_status_painter(true, |paint| paint(&mut visible)));
+        session.fresh.set(false);
+        assert!(!ctx.with_status_painter(true, |_| panic!("stale cache reached admission")));
         assert_eq!(visible, 3);
         assert_eq!(*session.published.borrow(), [(Some(2), true, 2), (Some(3), true, 3)]);
     }

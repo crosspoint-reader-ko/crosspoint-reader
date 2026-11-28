@@ -210,6 +210,11 @@ uint16_t HalPowerManager::getBatteryPercentage() const {
   return xp_hal_power_battery(&batteryState, &services, BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0);
 }
 
+bool HalPowerManager::cachedGaugePercentage(uint16_t& percent) const {
+  return BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0 &&
+         xp_hal_power_cached_gauge(&batteryState, millis(), &percent);
+}
+
 HalPowerManager::Lock::Lock() {
   const auto s = powerManager.services();
   valid = xp_hal_power_lock(&powerManager.state, &s);

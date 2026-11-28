@@ -515,7 +515,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
 #else
       .status_facts =
-          [](XpEpubStatusFacts* out) {
+          [](XpEpubStatusFacts* out, bool cachedOnly) {
             *out = {};
             const auto sb = SETTINGS.statusBarSpec();
             const auto& theme = UITheme::getInstance();
@@ -550,12 +550,18 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             out->clock_available = halClock.isAvailable();
             out->clock_valid =
                 sb.showsClock() && out->clock_available &&
-                halClock.formatTime(reinterpret_cast<char*>(out->clock), sizeof(out->clock), sb.clock12h);
+                halClock.formatTime(reinterpret_cast<char*>(out->clock), sizeof(out->clock), sb.clock12h, cachedOnly);
+            if (cachedOnly && sb.showsClock() && out->clock_available && !out->clock_valid) return false;
             if (sb.showBattery) {
-              out->battery_percent = powerManager.getBatteryPercentage();
+              if (cachedOnly) {
+                if (!powerManager.cachedGaugePercentage(out->battery_percent)) return false;
+              } else {
+                out->battery_percent = powerManager.getBatteryPercentage();
+              }
               out->charging = gpio.isUsbConnected();
             }
             out->battery_style = GUI.batteryFillStyle();
+            return true;
           },
 #endif
 #if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)

@@ -412,7 +412,7 @@ pub struct XpEpubLeaves {
     #[cfg(feature = "app-test")]
     pub paint_status: unsafe extern "C" fn(status: *const XpEpubStatus),
     #[cfg(not(feature = "app-test"))]
-    pub status_facts: unsafe extern "C" fn(out: *mut xp_ui::reader::status::Facts),
+    pub status_facts: unsafe extern "C" fn(out: *mut xp_ui::reader::status::Facts, cached_only: bool) -> bool,
     #[cfg(any(not(feature = "sd-font-catalog"), feature = "app-test"))]
     pub fonts_ensure_loaded: unsafe extern "C" fn(),
     #[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]

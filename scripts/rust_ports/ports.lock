@@ -1051,6 +1051,7 @@ EPUB.settings_save xp_sync_store_save
 EPUB.status_facts xp_hal_clock_format
 EPUB.status_facts xp_hal_clock_read
 EPUB.status_facts xp_hal_power_battery
+EPUB.status_facts xp_hal_power_cached_gauge
 Legacy.create LANGUAGE_CODES
 Legacy.create XpAppCompatibility.home_action
 Legacy.create XpEpubBookBorrow.item_size

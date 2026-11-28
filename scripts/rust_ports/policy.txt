@@ -76,7 +76,7 @@ deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.fonts_ensure_loaded SET-OWN # Catalog settings serialization; named exception in the R-RUNTIME decision, outside RELAY-B. Noncatalog retains native font effects.
 inherited EPUB.fonts_take_corrupt_notice R-RELAY # Reference-gate entry is already a direct Rust target in the shipping EPUB table, not a native relay; retained for the final R8b classification.
 deferred EPUB.paint_dither R6 # Saved-highlight shade exception: runs on page turns for books with saved clippings; calls the font scan query before dithering.
-physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
+physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery xp_hal_power_cached_gauge # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 deferred EPUB.popup_paint R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.

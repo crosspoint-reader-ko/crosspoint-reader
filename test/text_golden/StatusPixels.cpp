@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
     auto drawRust = [&] {
       target = &rust.renderer;
       XpEpubStatusFacts facts{};
-      readFacts(&facts);
+      assert(readFacts(&facts, false));
       xp_app_test_reader_status(&facts, &value);
     };
     native.display.pixels.fill(0x69);
@@ -251,7 +251,7 @@ int main(int argc, char** argv) {
   target = &rust.renderer;
   s = {false, false, 1, false, false, 0, false, 2, 0, 0};
   XpEpubStatusFacts facts{};
-  readFacts(&facts);
+  assert(readFacts(&facts, false));
   const char* longTitle = "This title needs fallible terminated storage";
   XpEpubStatus value{};
   value.title = {reinterpret_cast<const uint8_t*>(longTitle), static_cast<uint32_t>(strlen(longTitle))};
@@ -265,5 +265,57 @@ int main(int argc, char** argv) {
   xp_test_fail_allocation_after(SIZE_MAX);
   assert(xp_app_test_reader_status(&facts, &value));
   assert(rust.display.pixels != untouched);
+  // A speculative read at expiry must leave the next due poll to the ordinary renderer.
+  s = {false, false, 2, true, true, 0, false, 0, 0, 0};
+  value = {};
+  powerManager.useGauge = true;
+  auto sampleFooter = [&](bool attempt, bool firstGaugeOk, uint16_t targetPercent) {
+    powerManager.cache = {80, 1000};
+    powerManager.checkedReads = 0;
+    powerManager.now = 2499;
+    assert(readFacts(&facts, false) && facts.battery_percent == 80 && powerManager.checkedReads == 0);
+    powerManager.now = 2500;
+    powerManager.gaugeOk = firstGaugeOk;
+    powerManager.percent = 81;
+    if (attempt) {
+      assert(!readFacts(&facts, true));
+      assert(powerManager.checkedReads == 0);
+      assert(powerManager.cache.battery_poll_ms == 1000 && powerManager.cache.battery_percent == 80);
+    }
+    powerManager.now = 2501;
+    powerManager.percent = targetPercent;
+    powerManager.gaugeOk = true;
+    assert(readFacts(&facts, false) && facts.battery_percent == targetPercent && powerManager.checkedReads == 1);
+    assert(powerManager.cache.battery_poll_ms == 2501);
+    rust.display.pixels.fill(0xff);
+    assert(xp_app_test_reader_status(&facts, &value));
+    auto frame = rust.display.pixels;
+    powerManager.now = 4000;
+    assert(readFacts(&facts, true) && facts.battery_percent == targetPercent && powerManager.checkedReads == 1);
+    powerManager.now = 4001;
+    assert(!readFacts(&facts, true) && powerManager.checkedReads == 1);
+    return frame;
+  };
+  for (const int stored : {0, 80}) {
+    powerManager.cache = {stored, stored ? 1000u : 0u};
+    powerManager.checkedReads = 0;
+    powerManager.now = 2500;
+    powerManager.gaugeOk = false;
+    assert(readFacts(&facts, false) && facts.battery_percent == stored);
+    const auto afterFailure = powerManager.cache;
+    assert(afterFailure.battery_poll_ms == 2500 && powerManager.checkedReads == 1);
+    ++powerManager.now;
+    XpEpubStatusFacts ordinary{};
+    assert(readFacts(&ordinary, false));
+    powerManager.cache = afterFailure;
+    assert(readFacts(&facts, true) && facts.battery_percent == ordinary.battery_percent);
+    assert(facts.battery_percent == stored && powerManager.checkedReads == 1);
+    assert(powerManager.cache.battery_percent == afterFailure.battery_percent &&
+           powerManager.cache.battery_poll_ms == afterFailure.battery_poll_ms);
+  }
+  const auto reference = sampleFooter(false, true, 79);
+  assert(sampleFooter(true, false, 79) == reference);
+  assert(sampleFooter(true, true, 79) == reference);
+  assert(sampleFooter(false, true, 80) != reference);
   std::cout << test << " cases, " << comparisons << " exact framebuffer comparisons\n";
 }

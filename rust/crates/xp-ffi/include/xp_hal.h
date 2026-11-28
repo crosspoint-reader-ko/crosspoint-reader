@@ -91,6 +91,7 @@ typedef struct {
 } XpHalCalendar;
 typedef struct {
   void* ctx;
+  // Null requests a fresh cached time without polling the RTC.
   bool (*read)(void*, XpHalCalendar*);
   uint32_t (*millis)(void);
 } XpHalClockServices;
@@ -128,6 +129,7 @@ typedef struct {
   bool (*read_checked)(void*, uint16_t*);
   uint16_t (*read)(void*);
 } XpHalBatteryServices;
+bool xp_hal_power_cached_gauge(const XpHalBattery*, uint32_t now, uint16_t* percent);
 uint16_t xp_hal_power_battery(XpHalBattery*, const XpHalBatteryServices*, bool gauge);
 
 typedef struct {

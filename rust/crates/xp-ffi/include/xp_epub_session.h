@@ -384,7 +384,7 @@ typedef struct XpEpubLeaves {
   void (*paint_status)(const XpEpubStatus* status);
 #else
   // Fills caller-owned facts; retained HAL continuations provide battery/RTC data.
-  void (*status_facts)(XpEpubStatusFacts* out);
+  bool (*status_facts)(XpEpubStatusFacts* out, bool cached_only);
 #endif
   // Catalog builds request native effects; no font policy runs in this callback.
   void (*fonts_ensure_loaded)(

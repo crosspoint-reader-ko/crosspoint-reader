@@ -18,15 +18,16 @@ void HalClock::setTimezone(const char* posixTz) {
   state.last_poll_ms = 0;  // re-derive local time under the new rule immediately
 }
 
-bool HalClock::localTime(struct tm& out) const {
-  const XpHalClockServices services{&_sdkRtc,
-                                    [](void* ctx, XpHalCalendar* date) {
-                                      Rtc::DateTime dt;
-                                      if (!static_cast<Rtc*>(ctx)->now(dt)) return false;
-                                      *date = {dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second};
-                                      return true;
-                                    },
-                                    []() { return static_cast<uint32_t>(millis()); }};
+bool HalClock::localTime(struct tm& out, bool cachedOnly) const {
+  XpHalClockServices services{&_sdkRtc,
+                              [](void* ctx, XpHalCalendar* date) {
+                                Rtc::DateTime dt;
+                                if (!static_cast<Rtc*>(ctx)->now(dt)) return false;
+                                *date = {dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second};
+                                return true;
+                              },
+                              []() { return static_cast<uint32_t>(millis()); }};
+  if (cachedOnly) services.read = nullptr;
   int64_t utc;
   if (!xp_hal_clock_read(&state, &services, &utc)) return false;
   const time_t value = static_cast<time_t>(utc);
@@ -34,10 +35,10 @@ bool HalClock::localTime(struct tm& out) const {
   return true;
 }
 
-bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
+bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour, bool cachedOnly) const {
   if (bufSize < (use12Hour ? 9u : 6u)) return false;
   struct tm local;
-  if (!localTime(local)) return false;
+  if (!localTime(local, cachedOnly)) return false;
   return xp_hal_clock_format(buf, bufSize, use12Hour, local.tm_hour, local.tm_min);
 }
 

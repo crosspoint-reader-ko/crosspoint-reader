@@ -42,8 +42,9 @@ impl Context for RenderContext<'_, '_> {
         let mut use_status = Some(use_status);
         let mut publication = None;
         let mut accepted = false;
-        session.sample_status(
+        let sampled = session.sample_status(
             self.access,
+            attempt,
             |p, shown, note| {
                 if attempt {
                     publication = Some((p, shown, note));
@@ -57,6 +58,9 @@ impl Context for RenderContext<'_, '_> {
                 });
             },
         );
+        if !sampled {
+            return false;
+        }
         if let Some(use_status) = use_status {
             accepted = use_status(&|_| true);
         }

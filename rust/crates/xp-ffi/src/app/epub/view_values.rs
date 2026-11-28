@@ -171,6 +171,7 @@ impl EpubSession {
         }
     }
 
+    #[inline(always)]
     fn with_chapter_title<R>(
         &self,
         access: &ResourceAccess<'_>,
@@ -300,27 +301,24 @@ impl EpubSession {
     }
 
     #[inline(never)]
-    fn status_facts(&self) -> Facts {
+    fn status_facts(&self, out: &mut MaybeUninit<Facts>, _cached_only: bool) -> bool {
         #[cfg(feature = "app-test")]
         {
             let mut geometry = MaybeUninit::uninit();
             unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
             let geometry: abi::XpEpubGeometry = unsafe { geometry.assume_init() };
-            Facts {
+            out.write(Facts {
                 title_mode: geometry.title_mode,
                 status_height: geometry.status_height,
                 progress_height: geometry.progress_height,
                 status_margin: geometry.status_margin,
                 ..Facts::default()
-            }
+            });
+            true
         }
         #[cfg(not(feature = "app-test"))]
-        {
-            let mut facts = MaybeUninit::uninit();
-            unsafe {
-                (self.leaves.status_facts)(facts.as_mut_ptr());
-                facts.assume_init()
-            }
+        unsafe {
+            (self.leaves.status_facts)(out.as_mut_ptr(), _cached_only)
         }
     }
 
@@ -353,17 +351,19 @@ impl EpubSession {
     ) {
         self.sample_status(
             access,
+            false,
             |progress, shown, note| self.publish_status(progress, shown, note),
             draw,
-        )
+        );
     }
 
     pub(super) fn sample_status(
         &self,
         access: &ResourceAccess<'_>,
+        cached_only: bool,
         publish: impl FnOnce(Option<i32>, bool, u8),
         draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
-    ) {
+    ) -> bool {
         let section = self.section(access);
         let page = if section.is_some() {
             self.model(|state| state.current.page).wrapping_add(1)
@@ -384,7 +384,11 @@ impl EpubSession {
             unsafe { (super::session_book::progress)(book.as_ptr(), spine, fraction) }
                 .map(|value| value * 100.0)
         });
-        let facts = self.status_facts();
+        let mut facts = MaybeUninit::uninit();
+        if !self.status_facts(&mut facts, cached_only) {
+            return false;
+        }
+        let facts = unsafe { facts.assume_init_ref() };
         let raw_note = self.radio_status().note;
         let shown = facts.title_mode != 2;
         let note = if shown { raw_note } else { 0 };
@@ -399,17 +403,17 @@ impl EpubSession {
             building: 0,
         };
         match note {
-            3 => self.paint_connected_status(access, &facts, &status, draw),
+            3 => self.paint_connected_status(access, facts, &status, draw),
             4 => self.paint_status_title(
                 access,
-                &facts,
+                facts,
                 &status,
                 self.value_label(ids::STR_BT_LOW_MEMORY),
                 draw,
             ),
             1 => self.paint_status_title(
                 access,
-                &facts,
+                facts,
                 &status,
                 self.value_label(ids::STR_BT_CONNECTING),
                 draw,
@@ -419,7 +423,7 @@ impl EpubSession {
                     self.model(|state| (state.auto_turn, state.turn_duration_ms));
                 if automatic {
                     if duration == 0 {
-                        return;
+                        return true;
                     }
                     let rate = RowText::number(60_000 / duration, &[]);
                     let label = self.value_label(ids::STR_AUTO_TURN_ENABLED);
@@ -430,40 +434,41 @@ impl EpubSession {
                         .assign_parts(&[unsafe { label.bytes() }.unwrap_or(&[]), rate.bytes()])
                         .is_err()
                     {
-                        return;
+                        return true;
                     }
                     if facts.status_height == 0 || facts.status_height == facts.progress_height {
                         status.y_offset = facts.status_margin;
                     }
-                    self.paint_status_title(access, &facts, &status, title.wire(), draw);
+                    self.paint_status_title(access, facts, &status, title.wire(), draw);
                 } else if facts.title_mode == 1 {
                     if self
                         .with_chapter_title(access, false, |title| {
-                            self.paint_status_title(access, &facts, &status, title, draw)
+                            self.paint_status_title(access, facts, &status, title, draw)
                         })
                         .is_none()
                     {
-                        self.paint_status_title(access, &facts, &status, status.title, draw);
+                        self.paint_status_title(access, facts, &status, status.title, draw);
                     }
                 } else if facts.title_mode == 0 {
                     if let Some(book) = book {
                         with_book_text(book, super::session_book::title, |title| {
-                            self.paint_status_title(access, &facts, &status, title, draw)
+                            self.paint_status_title(access, facts, &status, title, draw)
                         });
                     } else {
-                        self.paint_status_title(access, &facts, &status, status.title, draw);
+                        self.paint_status_title(access, facts, &status, status.title, draw);
                     }
                 } else {
-                    self.paint_status_title(access, &facts, &status, status.title, draw);
+                    self.paint_status_title(access, facts, &status, status.title, draw);
                 }
             }
             _ => self.paint_status_title(
                 access,
-                &facts,
+                facts,
                 &status,
                 self.value_label(ids::STR_BT_FAILED),
                 draw,
             ),
         }
+        true
     }
 }

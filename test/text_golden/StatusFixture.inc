@@ -24,17 +24,33 @@ struct {
     return charging;
   }
 } gpio;
-struct {
+struct StatusGauge {
   uint16_t percent = 57;
   unsigned samples = 0;
   bool change = false;
-  uint16_t getBatteryPercentage() { return (++samples == 2 && change) ? 100 : percent; }
+  XpHalBattery cache{};
+  bool useGauge = false, gaugeOk = true;
+  unsigned checkedReads = 0;
+  static inline uint32_t now = 0;
+  uint16_t getBatteryPercentage() {
+    if (!useGauge) return (++samples == 2 && change) ? 100 : percent;
+    const XpHalBatteryServices services{this, [] { return now; },
+                                        [](void* ctx, uint16_t* out) {
+                                          auto& gauge = *static_cast<StatusGauge*>(ctx);
+                                          ++gauge.checkedReads;
+                                          *out = gauge.percent;
+                                          return gauge.gaugeOk;
+                                        },
+                                        [](void*) -> uint16_t { std::abort(); }};
+    return xp_hal_power_battery(&cache, &services, true);
+  }
+  bool cachedGaugePercentage(uint16_t& out) const { return xp_hal_power_cached_gauge(&cache, now, &out); }
 } powerManager;
 struct {
   bool available = true, valid = true;
   unsigned samples = 0;
   bool isAvailable() const { return available; }
-  bool formatTime(char* out, size_t n, bool twelve) {
+  bool formatTime(char* out, size_t n, bool twelve, bool = false) {
     ++samples;
     if (valid) snprintf(out, n, "%s", twelve ? "9:41 PM" : "21:41");
     return valid;

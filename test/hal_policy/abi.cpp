@@ -13,7 +13,47 @@ static_assert(sizeof(XpHalPower) == 8);
 static_assert(sizeof(XpHalBattery) == 8);
 static_assert(sizeof(XpHalInput) == 4);
 
+static uint32_t clockNow;
+static unsigned clockReads;
+
+static void checkCachedClock() {
+  XpHalClock state{60, 100, true, true};
+  XpHalClockServices services{nullptr, nullptr, [] { return clockNow; }};
+  int64_t utc = -1;
+  clockNow = 10099;
+  assert(xp_hal_clock_read(&state, &services, &utc) && utc == 60);
+  clockNow = 10100;
+  assert(!xp_hal_clock_read(&state, &services, &utc));
+  assert(state.last_poll_ms == 100 && state.utc == 60 && state.cached);
+  services.read = [](void*, XpHalCalendar* date) {
+    ++clockReads;
+    *date = {1970, 1, 1, 0, 2, 0};
+    return true;
+  };
+  assert(xp_hal_clock_read(&state, &services, &utc) && utc == 120);
+  assert(clockReads == 1 && state.last_poll_ms == clockNow);
+
+  clockNow += 10000;
+  services.read = [](void*, XpHalCalendar*) {
+    ++clockReads;
+    return false;
+  };
+  assert(xp_hal_clock_read(&state, &services, &utc) && utc == 120);
+  const auto afterFailure = state;
+  assert(afterFailure.last_poll_ms == clockNow && clockReads == 2);
+  ++clockNow;
+  auto ordinary = state;
+  int64_t ordinaryUtc = -1;
+  assert(xp_hal_clock_read(&ordinary, &services, &ordinaryUtc));
+  services.read = nullptr;
+  assert(xp_hal_clock_read(&state, &services, &utc));
+  assert(utc == ordinaryUtc && utc == 120 && clockReads == 2);
+  assert(state.utc == afterFailure.utc && state.last_poll_ms == afterFailure.last_poll_ms);
+  assert(state.cached == afterFailure.cached && state.available == afterFailure.available);
+}
+
 int main() {
+  checkCachedClock();
   assert(!xp_hal_secret(nullptr, nullptr, nullptr));
   assert(!xp_hal_tilt_wake(nullptr, nullptr));
   assert(!xp_hal_tilt_sleep(nullptr, nullptr));

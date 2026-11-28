@@ -129,6 +129,31 @@ pub struct BatteryServices {
     read_checked: unsafe extern "C" fn(*mut c_void, *mut u16) -> bool,
     read: unsafe extern "C" fn(*mut c_void) -> u16,
 }
+impl Battery {
+    fn cached_gauge(&self, now: u32) -> Option<u16> {
+        (self.battery_poll_ms != 0 && now.wrapping_sub(self.battery_poll_ms) < 1500)
+            .then_some(self.battery_percent as u16)
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn xp_hal_power_cached_gauge(
+    state: *const Battery,
+    now: u32,
+    out: *mut u16,
+) -> bool {
+    match (
+        state.as_ref().and_then(|p| p.cached_gauge(now)),
+        out.as_mut(),
+    ) {
+        (Some(percent), Some(out)) => {
+            *out = percent;
+            true
+        }
+        _ => false,
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn xp_hal_power_battery(
     state: *mut Battery,
@@ -140,8 +165,8 @@ pub unsafe extern "C" fn xp_hal_power_battery(
     };
     if gauge {
         let now = (s.millis)();
-        if p.battery_poll_ms != 0 && now.wrapping_sub(p.battery_poll_ms) < 1500 {
-            return p.battery_percent as u16;
+        if let Some(percent) = p.cached_gauge(now) {
+            return percent;
         }
         p.battery_poll_ms = now;
         let mut percent = 0;
