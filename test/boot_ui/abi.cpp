@@ -1,8 +1,11 @@
 #include <xp_ui_boot.h>
 
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstring>
+
+#include "../panel_reference/BandPaint.h"
 
 static_assert(XP_UI_BOOT_XTC_PIXELS == 12 && XP_UI_BOOT_XTC_PAGE == 8);
 static_assert(sizeof(XpUiXtcDiagnostics) == 2 * sizeof(void*) && alignof(XpUiXtcDiagnostics) == alignof(void*) &&
@@ -15,7 +18,39 @@ static_assert(sizeof(XpUiImageState) == 12 && offsetof(XpUiImageState, can_set_c
 static_assert(sizeof(XpUiXtcState) == 4 && sizeof(XpUiImagePlacement) == 16);
 static_assert(sizeof(XpUiXtcOverlay) == 16 && offsetof(XpUiXtcOverlay, draw) == 12);
 static_assert(sizeof(XpUiBootMetrics) == 2 * sizeof(void*) && offsetof(XpUiBootMetrics, width) == sizeof(void*));
+static void compareXtcBands() {
+  constexpr int width = 64, height = 80, stride = width / 8;
+  std::array<uint8_t, stride * height * 2> source;
+  for (size_t i = 0; i < source.size(); ++i) source[i] = static_cast<uint8_t>(73 * i + 41);
+  for (uint8_t orientation = 0; orientation < 4; ++orientation) {
+    const int w = orientation % 2 ? width : height;
+    const int h = orientation % 2 ? height : width;
+    for (uint8_t depth : {1, 2}) {
+      for (uint8_t pass = 0; pass < (depth == 2 ? 3 : 1); ++pass) {
+        std::array<uint8_t, stride * height> full;
+        const uint8_t background = pass ? 0 : 0xff;
+        full.fill(background);
+        XpGlyphTarget target{full.data(),  full.size(), width, height, stride, 0, height,
+                             {0, 0, w, h}, orientation, 0,     0,      0,      0};
+        const auto draw = [&] {
+          assert(xp_ui_xtc_pixels(&target, source.data(), stride * height * depth, w, h, depth, pass, nullptr));
+        };
+        draw();
+        checkBandPaint(full, height, stride, background, [&](uint8_t* pixels, int row, int rows) {
+          target.buffer = pixels;
+          target.bufferLen = stride * rows;
+          target.originY = row;
+          target.rows = rows;
+          target.strip = 1;
+          draw();
+        });
+      }
+    }
+  }
+}
+
 int main() {
+  compareXtcBands();
   const auto p = xp_ui_sleep_plan(8, 0, 0, 1, 1);
   assert(p.route == XP_UI_SLEEP_COVER && p.fallback == XP_UI_SLEEP_OVERLAY);
   assert(p.preserve_frame && p.invert_frame && p.release_fonts && p.overlay_cover);

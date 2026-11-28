@@ -5,6 +5,7 @@
 #include <builtinFonts/all.h>
 #include <fontIds.h>
 #include <xp_page_paint.h>
+#include <xp_ui_boot.h>
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <iostream>
 
+#include "../panel_reference/BandPaint.h"
 #include "Trace.h"
 extern "C" uint8_t xp_app_test_message_commands(XpUiRect screen, int32_t font, uint8_t style, uint16_t text_len,
                                                 int32_t width, int32_t height, XpUiCommand* out);
@@ -85,30 +87,27 @@ int main(int argc, char** argv) {
       display.pixels.fill(0x69);
       assert(xp_app_test_scene_paint(&scene, &resources));
       assert(display.pixels == expected);
-      display.pixels.fill(0x69);
-      std::array<uint8_t, 48000> assembled{};
-      std::array<uint8_t, 1602> band{};
-      for (int row = 0; row < 480; row += 16) {
-        band.fill(0xA5);
-        XpGlyphTarget target{band.data() + 1,
-                             1600,
-                             800,
-                             480,
-                             100,
-                             row,
-                             16,
-                             {0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()},
-                             static_cast<uint8_t>(orientation),
-                             0,
-                             0,
-                             1,
-                             0};
-        assert(renderer.drawUiScene(scene, target, &resources));
-        assert(band.front() == 0xA5 && band.back() == 0xA5);
-        assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x69; }));
-        std::copy_n(band.data() + 1, 1600, assembled.data() + row * 100);
-      }
-      assert(assembled == expected);
+      auto compareScene = [&](const XpUiScene& presentation, const XpUiPaint* services, const auto& expected) {
+        display.pixels.fill(0x69);
+        checkBandPaint(expected, 480, 100, 0xa5, [&](uint8_t* pixels, int row, int rows) {
+          XpGlyphTarget target{pixels,
+                               uint32_t(rows * 100),
+                               800,
+                               480,
+                               100,
+                               row,
+                               rows,
+                               {0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()},
+                               static_cast<uint8_t>(orientation),
+                               0,
+                               0,
+                               1,
+                               0};
+          assert(renderer.drawUiScene(presentation, target, services));
+          assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x69; }));
+        });
+      };
+      compareScene(scene, &resources, expected);
       // Message layout still agrees with the C++ placement for multilingual text.
       XpUiRect screen{0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
                       static_cast<int16_t>(renderer.getScreenHeight())};
@@ -125,8 +124,22 @@ int main(int argc, char** argv) {
       renderer.drawText(UI_10_FONT_ID, (screen.w - renderer.getTextWidth(UI_10_FONT_ID, text)) / 2,
                         (screen.h - renderer.getLineHeight(UI_10_FONT_ID)) / 2, text);
       assert(display.pixels == messagePixels);
+      compareScene(messageScene, nullptr, messagePixels);
+
+      XpUiBootLayout blank{};
+      blank.view = XP_UI_BOOT_BLANK;
+      blank.screen = screen;
+      XpUiCommand clear{};
+      XpUiBuffer buffer{&clear, nullptr, 1, 0};
+      XpUiBootMetrics metrics{nullptr, [](void*, uint32_t, int32_t, uint8_t) -> int32_t { return 0; }};
+      XpUiScene sleep{};
+      assert(xp_ui_boot_view(&blank, &metrics, &buffer, &sleep));
+      assert(renderer.drawUiScene(sleep));
+      const auto blankPixels = display.pixels;
+      compareScene(sleep, nullptr, blankPixels);
     }
   }
-  std::cout << "Mixed clear/geometry/text/resource scene: full frame == 16-row bands in all orientations; multilingual "
+  std::cout << "Mixed clear/geometry/text/resource scene: full frame == guarded forward and reverse bands in all "
+               "orientations; multilingual "
                "message parity passed\n";
 }

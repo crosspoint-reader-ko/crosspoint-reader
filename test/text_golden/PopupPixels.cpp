@@ -17,12 +17,15 @@
 #include <iostream>
 #include <string>
 
+#include "../panel_reference/PageTargetBands.h"
 #include "Trace.h"
 static GfxRenderer* target;
+static const XpGlyphTarget* bandOverride;
 #include "popup_native.inc"
 extern "C" void xp_app_test_popup(const XpAppPopupFacts*, XpAppText, XpUiRect*, int32_t, uint8_t);
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   target->pageTarget(*out, false);
+  if (bandOverride) out->glyphs = *bandOverride;
   return target->getFontCacheManager() != nullptr;
 }
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
@@ -97,6 +100,10 @@ int main(int argc, char** argv) {
               assert(expected.x == actual.x && expected.y == actual.y && expected.width == actual.w &&
                      expected.height == actual.h);
               compare(native.display.pixels, rust.display.pixels, "popup", test);
+              if (!scan && text == messages.front()) {
+                checkPageTargetBands(rust, native.display.pixels, bandOverride,
+                                     [&] { xp_app_test_popup(&facts, message, &actual, 0, 0); });
+              }
               for (int value : {-20, 0, 1, 50, 99, 100, 140}) {
                 painter.fillPopupProgress(native.renderer, expected, value);
                 xp_app_test_popup(&facts, message, &actual, value, 1);

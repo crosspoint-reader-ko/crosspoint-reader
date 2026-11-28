@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "../panel_reference/BandPaint.h"
 #include "Trace.h"
 #include "keyboard-layout-bindings.inc"
 #include "legacy_keyboard_wire.h"
@@ -112,6 +113,26 @@ int main() {
   std::array<XpUiInteraction, 56> hits{};
   std::array<uint8_t, 4096> text{};
   XpUiKeyboardBuffer buffer{commands.data(), hits.data(), text.data(), 96, 56, 4096, owner.arena->spans, 64};
+  auto compareBands = [&](const XpUiScene& scene, const auto& expected, int orientation) {
+    display.pixels.fill(0x69);
+    checkBandPaint(expected, 480, 100, 0xa5, [&](uint8_t* pixels, int row, int rows) {
+      XpGlyphTarget target{pixels,
+                           uint32_t(rows * 100),
+                           800,
+                           480,
+                           100,
+                           row,
+                           rows,
+                           {0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()},
+                           uint8_t(orientation),
+                           0,
+                           0,
+                           1,
+                           0};
+      assert(renderer.drawUiScene(scene, target, &paint));
+      assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x69; }));
+    });
+  };
   for (int orientation = 0; orientation < 4; orientation++)
     for (uint8_t layout : {0, 4, 8, 9})
       for (uint8_t mode : {0, 1, 2}) {
@@ -141,30 +162,7 @@ int main() {
         assert(xp_ui_keyboard_view(&state, raw, raw, &tables, &l, &metrics, &buffer, &scene));
         assert(renderer.drawUiScene(scene, &paint));
         const auto expected = display.pixels;
-        display.pixels.fill(0x69);
-        std::array<uint8_t, 48000> assembled{};
-        std::array<uint8_t, 1602> band{};
-        for (int row = 0; row < 480; row += 16) {
-          band.fill(0xa5);
-          XpGlyphTarget target{band.data() + 1,
-                               1600,
-                               800,
-                               480,
-                               100,
-                               row,
-                               16,
-                               {0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()},
-                               uint8_t(orientation),
-                               0,
-                               0,
-                               1,
-                               0};
-          assert(renderer.drawUiScene(scene, target, &paint));
-          assert(band.front() == 0xa5 && band.back() == 0xa5);
-          assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x69; }));
-          std::copy_n(band.data() + 1, 1600, assembled.data() + row * 100);
-        }
-        assert(assembled == expected);
+        compareBands(scene, expected, orientation);
       }
   unsigned cases = 0;
   for (int orientation = 0; orientation < 4; ++orientation)
@@ -246,33 +244,12 @@ int main() {
               return 1;
             }
             if (size == 3000 || size == 5000 || size < 0) {
-              display.pixels.fill(0x69);
-              std::array<uint8_t, 48000> assembled{};
-              std::array<uint8_t, 1602> band{};
-              for (int row = 0; row < 480; row += 16) {
-                band.fill(0xa5);
-                XpGlyphTarget target{band.data() + 1,
-                                     1600,
-                                     800,
-                                     480,
-                                     100,
-                                     row,
-                                     16,
-                                     {0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()},
-                                     uint8_t(orientation),
-                                     0,
-                                     0,
-                                     1,
-                                     0};
-                assert(renderer.drawUiScene(scene, target, &paint));
-                assert(band.front() == 0xa5 && band.back() == 0xa5);
-                assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x69; }));
-                std::copy_n(band.data() + 1, 1600, assembled.data() + row * 100);
-              }
-              assert(assembled == expected);
+              compareBands(scene, expected, orientation);
             }
             ++cases;
           }
   printf("%u original C++ versus Rust field pixel cases (including 5KB combining marks)\n", cases);
-  puts("48 keyboard scenes: full frame equals 16-row bands, guards and unrelated framebuffer unchanged");
+  puts(
+      "48 keyboard scenes: full frame equals forward and reverse guarded bands, guards and unrelated framebuffer "
+      "unchanged");
 }

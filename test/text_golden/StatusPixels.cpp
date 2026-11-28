@@ -17,6 +17,7 @@
 #include <iostream>
 #include <string>
 
+#include "../panel_reference/PageTargetBands.h"
 #include "Trace.h"
 #include "status_spec.inc"
 struct Rect {
@@ -174,27 +175,7 @@ int main(int argc, char** argv) {
     }
     if (strips) {
       auto expected = native.display.pixels;
-      std::array<uint8_t, HalDisplay::BUFFER_SIZE> assembled{};
-      std::array<uint8_t, 16 * HalDisplay::DISPLAY_WIDTH_BYTES + 2> band{};
-      for (int row = 0; row < HalDisplay::DISPLAY_HEIGHT; row += 16) {
-        band.fill(0x69);
-        const int rows = std::min(16, int(HalDisplay::DISPLAY_HEIGHT) - row);
-        const int bytes = rows * HalDisplay::DISPLAY_WIDTH_BYTES;
-        band.front() = band[bytes + 1] = 0xA5;
-        XpPageTarget snapshot{};
-        rust.renderer.pageTarget(snapshot, false);
-        snapshot.glyphs.buffer = band.data() + 1;
-        snapshot.glyphs.bufferLen = bytes;
-        snapshot.glyphs.originY = row;
-        snapshot.glyphs.rows = rows;
-        snapshot.glyphs.strip = 1;
-        bandOverride = &snapshot.glyphs;
-        drawRust();
-        bandOverride = nullptr;
-        assert(band.front() == 0xA5 && band[bytes + 1] == 0xA5);
-        std::copy_n(band.data() + 1, bytes, assembled.data() + row * HalDisplay::DISPLAY_WIDTH_BYTES);
-      }
-      compare(expected, assembled, "strips", test);
+      checkPageTargetBands(rust, expected, bandOverride, drawRust);
     }
     ++test;
   };

@@ -17,12 +17,15 @@
 #include <iostream>
 #include <string>
 
+#include "../panel_reference/PageTargetBands.h"
 #include "Trace.h"
 static GfxRenderer* target;
+static const XpGlyphTarget* bandOverride;
 
 extern "C" void xp_app_test_reader_error(const XpUiCommand*, XpUiRect, const uint8_t*, size_t);
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   target->pageTarget(*out, false);
+  if (bandOverride) out->glyphs = *bandOverride;
   return target->getFontCacheManager() != nullptr;
 }
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
@@ -108,6 +111,11 @@ int main(int argc, char** argv) {
               target = &rust.renderer;
               xp_app_test_reader_error(&command, clip, reinterpret_cast<const uint8_t*>(text.data()), text.size());
               compare(native.display.pixels, rust.display.pixels, "reader error", test);
+              if (!scan && text == messages.front()) {
+                checkPageTargetBands(rust, native.display.pixels, bandOverride, [&] {
+                  xp_app_test_reader_error(&command, clip, reinterpret_cast<const uint8_t*>(text.data()), text.size());
+                });
+              }
               assert(native.renderer.getClipRect() == rust.renderer.getClipRect());
               const auto restored = rust.renderer.getClipRect();
               assert(std::equal(restored.begin(), restored.end(), before.begin()));
