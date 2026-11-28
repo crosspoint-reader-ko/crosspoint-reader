@@ -43,7 +43,11 @@ args.add_argument("--baseline-without-gray-plan", action="store_true",
                   help="audit a reference ELF built before X3 placement replay")
 args.add_argument("--out", required=True, type=Path)
 args.add_argument("--tool-prefix", default="riscv32-esp-elf-")
+args.add_argument("--screen-mode", choices=("release", "compare"), help="qualify FBF-3 on this image")
+args.add_argument("--unit-base-audit", type=Path, help="audit output for the pinned 5caf54ee9 ELF")
 options = args.parse_args()
+if bool(options.screen_mode) != bool(options.unit_base_audit):
+    args.error("--screen-mode and --unit-base-audit must be supplied together")
 side = "candidate"
 elf = options.elf.resolve()
 out = options.out.resolve()
@@ -71,6 +75,10 @@ inspection = json.loads(inspection_file.read_text())
 leaves = linked.map_leaves(cfg, work, 141)
 calls = linked.resolved_calls(work)
 by_name = {row["name"]: row for row in calls}
+if "xp_ffi::font_runtime::screen::observe" in by_name:
+    mode = "compare" if "xp_ffi::app::scene::simple::try_paint" in by_name else "release"
+    if options.screen_mode != mode:
+        args.error(f"supply --screen-mode {mode} and --unit-base-audit for this FBF-3 ELF")
 spec = json.loads(source.read_text())
 font_old = "xp_core::font::loaded::ensure::<<xp_ffi::font_registry::Owner>::ensure::{closure#0}>"
 font_new = "<xp_ffi::font_registry::Owner>::ensure"
@@ -656,4 +664,7 @@ for mode in ("sleep", "metadata"):
     )
 run("branches.py", work, out / "sleep/RESULT.json", out / "sleep-continuations.json")
 run("metadata.py", out)
+if options.screen_mode:
+    run("screen_stack.py", "--audit", out, "--base-audit", options.unit_base_audit,
+        "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json")
 run("report.py", out)

@@ -21,3 +21,29 @@ An existing ordinary X3 default ELF can be supplied with `--elf`. Use `--tool-pr
 - `data/wifi.json` records the qualified physical suffix's member frames and outgoing call inventories. A difference requires a new bound. Each tracked route also has a reference total and task ceiling. A growing route with less than 800 B remaining fails the audit. Review any change to the protected family ceilings in `report.py`.
 
 The output directory retains the disassembly, edge proofs, selected chains, sleep continuations and ELF digest for review. These are static bounds for the named routes. Measure device task watermarks separately.
+
+## FBF-3 simple screens
+
+Use the matched 5caf54ee9 ordinary X3 ELF (SHA-256
+`fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4`),
+an ordinary candidate ELF, and its linked XP_FBF_COMPARE diagnostic ELF.
+Give each image a separate output directory. With the toolchain on PATH:
+
+```sh
+python3 test/stack_routes/audit.py --elf "$BASE_ELF" --out "$OUT/base"
+python3 test/stack_routes/audit.py --elf "$RELEASE_ELF" --out "$OUT/release" \
+  --unit-base-audit "$OUT/base" --screen-mode release
+python3 test/stack_routes/audit.py --elf "$COMPARE_ELF" --out "$OUT/compare" \
+  --unit-base-audit "$OUT/base" --screen-mode compare
+python3 test/stack_routes/test_screen_edges.py --audit "$OUT/compare" --base-audit "$OUT/base"
+```
+
+`simple-screen-stack.json` contains the linked frame sizes, indirect bindings,
+tail-transfer CFI, selected task chains, unit-base totals and budget failures.
+The diagnostic exercises capture, rejection, release and comparison. The
+ordinary image checks bypass and the shared native text/SD observation paths.
+The negative check removes one real instruction or target at a time from a copy
+of the diagnostic disassembly and checks that the audit rejects each omission.
+The unit gate applies the 800 B margin to growing paths. It lists unchanged or
+smaller over-ceiling paths separately under `inherited_excess`. The older
+integrated gate still runs independently.
