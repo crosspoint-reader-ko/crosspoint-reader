@@ -1,0 +1,402 @@
+{
+  "bluetooth": {
+    "script_sha256": "09eeee016ac188a85e13286d8d5703e9deb9716b35a17ef8dcc7bbe86b555c1b",
+    "refreshes": 14,
+    "converted_refreshes": [
+      1,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      14
+    ],
+    "shots": [
+      [
+        "bluetooth-off",
+        "BleSettings",
+        "02e5cb9e2b92b7ba2a94e357b0835014b8d8cefb94f17f5489b7bcae26efc3b9",
+        "cc0bdc39d6834d3175198ccf155ef1d92ad05f6a4abaebec90070b4e55881d49"
+      ]
+    ]
+  },
+  "clock": {
+    "script_sha256": "6b3e6dbb91581d7d4b80179aed21182ebc3ead1b0a1c9c3bfa2d0c186fd0ad1c",
+    "refreshes": 21,
+    "converted_refreshes": [
+      1,
+      6,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "shots": [
+      [
+        "clock-settings",
+        "ClockSettings",
+        "ce6a9423c080992b45e93302702718b82a95e3e629a8a99b43586fd5377cd6c3",
+        "8e4bba3fd1853e972ce35cab9b3f100091623d0a75e94ec9f788331c23a2c8d6"
+      ],
+      [
+        "timezone",
+        "TimezonePicker",
+        "7f7256a8dc59d9f34b36127b350f8c9006e4b06342cdb3ff7a5540cf5f892249",
+        "ed9ead9b6834a4cbca55d221c9735eb4debb34df9b0e85dbbe8ac748bb989f88"
+      ],
+      [
+        "clock-dst",
+        "ClockSettings",
+        "fdd54fb3f7c1ae8fcec4c2f8a77d64e053cf6d5ebfbc84d4ade277301ef51d8d",
+        "180f6cce42595ac3246ad091ed10b1ebc69b50edaff0d7fb337aede09554279b"
+      ],
+      [
+        "clock-format",
+        "ClockSettings",
+        "f24b3180cdc767b6766d479fa7bac92c88ac2840074c3e40d0584c942cd51dc2",
+        "34bce4682a6b55f01e1e534a567620eb2a8c924951f5ee6d980873af292efb72"
+      ],
+      [
+        "clock-sync-wifi",
+        "WifiSelection",
+        "aff80d30e2a9e5a605ce95c8fc9fda3d98c3b4e5d35d7fb65de02b9ceaa19b8b",
+        "bff77fbfd470a3d4198d922b615e18a4474daaffac2780355f25c75046c719a3"
+      ]
+    ]
+  },
+  "controls": {
+    "script_sha256": "7be242400be5e9c43f7e809096294afe33790cbc4999c3e3e8b79a52806f1dc7",
+    "refreshes": 14,
+    "converted_refreshes": [
+      1,
+      6,
+      7,
+      8,
+      9,
+      11,
+      12,
+      13,
+      14
+    ],
+    "shots": [
+      [
+        "controls-settings",
+        "Settings",
+        "384cd256b4e46de3bc5620f2c9d60fba8e955e922b7bb4919d97bf07fbbe0a18",
+        "713dc7877ad9f63925b8ecd418a1e97255c5d2dc0d48621f8a59b666c78473a6"
+      ],
+      [
+        "button-remap",
+        "ButtonRemap",
+        "8fdb490543561d485d96bf74f20047241ca0f9ed13ed57809bf95ecca7cdcc57",
+        "09aec1cf5e0d4f7a0a3cd92f4d07e021b5d2daa71e5e81b578e9ecdfb9a0c71c"
+      ],
+      [
+        "button-remap-confirm",
+        "ButtonRemap",
+        "3fb1c3c640f24c8fcbcd84e9012bf028e284d614227f3c5433344ffdda2fd1f0",
+        "5c8777f0dfbfe6cbe971631f7013bfb107dfcd7e25987900b741174b408937cb"
+      ],
+      [
+        "button-remap-left",
+        "ButtonRemap",
+        "cff67f208010ea7202cd87d1e0cb9c40e986074c6d6d6ba480156611ce83b92e",
+        "905fae5357186f1006faec64ed4f12e4afcddb817b9d3fc4641e05f91ad64cc0"
+      ],
+      [
+        "button-remap-right",
+        "ButtonRemap",
+        "d65ad9b5a9b6afafafe11f38494752bd189b9dbea4e9a835a061f83f5d897b6f",
+        "5f6cc151cfffaef5710125045c66aeaade35295af29f5d2b71e6b58c94ac4d7c"
+      ]
+    ]
+  },
+  "crash": {
+    "script_sha256": "df8e540152f1449036026e0cedb51d404fe19f35e49309782e9f0ee20305d0e7",
+    "refreshes": 3,
+    "converted_refreshes": [
+      1,
+      3
+    ],
+    "shots": [
+      [
+        "crash",
+        "Crash",
+        "2bd06385f730a9cd41ea665c9ecb752752a98db94c939ccb41e0b14ff7a5f356",
+        "632ef20e23009583daa48c14eea2e836c90be93269aaa49418c11c799e66d8f4"
+      ]
+    ]
+  },
+  "files": {
+    "script_sha256": "cf268d1b0d51c4058d2a10069968a7281c9a629d3174ebb22bfb96155b8f0b50",
+    "refreshes": 8,
+    "converted_refreshes": [
+      1,
+      8
+    ],
+    "shots": [
+      [
+        "file-list",
+        "FileBrowser",
+        "420d491e72a265870226c0be205fbe7f9ca22f3c2420968b4fe2409bc9758022",
+        "2a4717eaf2fbf09ef939a73224c21995c1eb210b65675971bc9c776679174f34"
+      ],
+      [
+        "file-options",
+        "FileBrowser",
+        "628b5f46259d17cec95f816a31a6336cd02a48c09ef6dfb7f0073c63d18d93af",
+        "631f995916d148f97152b57751dc4d0cbe7ef243e5d1d3a3babba8d0ebc17133"
+      ],
+      [
+        "delete-confirmation",
+        "Confirmation",
+        "3300de3d5a8f68b3c6affad00b9af9a9b43784e8f9920fc459c5fcdab4c1c780",
+        "bf6c0ff6fc038bc68c6eb95b4faebe9cd903a775823c12e6f67b132010c4d79c"
+      ]
+    ]
+  },
+  "general": {
+    "script_sha256": "62c0968a759ee6e9ce06b0ec88ecbe643a59f6fbdee1e50ed2aae69324089445",
+    "refreshes": 15,
+    "converted_refreshes": [
+      1,
+      6,
+      8,
+      11,
+      15
+    ],
+    "shots": [
+      [
+        "home",
+        "Home",
+        "d55cd4459e5249fcd7e30aab61936cdf63d15c0f33ca7df3742ace5cb16f0974",
+        "da68ee8fbc31b73fc16dd873892f63e8204c9e7f011e86bb4f150e929cff3a87"
+      ],
+      [
+        "settings",
+        "SettingsList",
+        "e6b592c17854728b463a02c53ea3dca0578e5517feface4493f65b3e8e2d07c6",
+        "8c42544be8525ac9291168abddbfa18aa2791e91ff1a4eb2a062f65ab985d8f1"
+      ],
+      [
+        "general",
+        "Settings",
+        "fc2e30bf821d887af8f6ca77343aabfc1118cb8980d0a73361cf5dbd141b50dd",
+        "2c0d4ca91521098cf8b96c5497098eec47dedfce350dca27fbd23179ec710218"
+      ],
+      [
+        "language",
+        "LanguageSelect",
+        "20356251a64c1206144c4f81f2e9e5c1755f8b5c7640ef5d9a11e9d88ab8a577",
+        "002a173c64d1e2021bb82b745fdb84f3e9ce5745ce64adc19d69d4a8c75ece90"
+      ],
+      [
+        "keyboard-layouts",
+        "KeyboardLayouts",
+        "b9b7423166566d6a94c3d33a824dbc41cc1796c597d57ff8383367219da0d875",
+        "0b405ce031551c274c7883736d51812aeac167999ab0a739013b5162e0e90f57"
+      ],
+      [
+        "about",
+        "About",
+        "7e9a90a93fa0decd4faf3c334df36224c8f168f261b29cfa9b2b989094bb4ce5",
+        "30af51caf72931b7ad4d8270655a80a201791ced3fd8132f963f37b4ad232eab"
+      ]
+    ]
+  },
+  "home-fixture": {
+    "script_sha256": "67abf02781a2b32b98766750bdbd6d7b25b0d2ed2547e93ec0a07751f8aa9571",
+    "refreshes": 15,
+    "converted_refreshes": [
+      1,
+      6,
+      7,
+      8,
+      9,
+      11,
+      13,
+      14,
+      15
+    ],
+    "shots": [
+      [
+        "controls-settings",
+        "Settings",
+        "21faea9deb19b4a4e4f21c64e2df5f3ea6e8c89ecb37f88f59c3a6664fcd6994",
+        "49ff054d1075e9d06f22da6066b6bc0814ffe0908d31b3cfd6187686146881e1"
+      ],
+      [
+        "home-button",
+        "HomeButtonSettings",
+        "b0ee26e5c7d45f21f43c31f80d336750bbc0e7bd28e0cb04cc6052e09076152b",
+        "51081fd1dcd9af99e9707e0e5af12e4e8284e7657a9ae4010506c90246641a0c"
+      ],
+      [
+        "home-button-options",
+        "HomeButtonSettings",
+        "0ca31741353d47c1f2e634725ecd4cabc659fe3fdc90ef771730bbc37d53eb5d",
+        "576bd49664de1e8e3fb054599516fc8ec65e0f77ba0df800bbfc91a2a50d1d8b"
+      ],
+      [
+        "home-button-cancel",
+        "HomeButtonSettings",
+        "b0ee26e5c7d45f21f43c31f80d336750bbc0e7bd28e0cb04cc6052e09076152b",
+        "51081fd1dcd9af99e9707e0e5af12e4e8284e7657a9ae4010506c90246641a0c"
+      ],
+      [
+        "home-button-double",
+        "HomeButtonSettings",
+        "39c44277d3ab17bade9d476d53a2d873ed47b9b456f2464720fee377eddf44c0",
+        "919d2b4bb95fb51d0dfc75699d49f37951b64d9e5f0133bfdc0ed3ec1013605d"
+      ],
+      [
+        "home-button-long",
+        "HomeButtonSettings",
+        "d86b024afbec7e109d2a2236d15d15c373756202d512ffbf483bc24130c039a5",
+        "0bd726dd5d5c9195707340bbd6737b6d8c078017376ec7a2b7fa00b544b9036c"
+      ]
+    ]
+  },
+  "koreader": {
+    "script_sha256": "4092a29d11113c93b65029a8890a8485e941180c4f55429c36716d1d57953809",
+    "refreshes": 15,
+    "converted_refreshes": [
+      1,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      15
+    ],
+    "shots": [
+      [
+        "connectivity",
+        "Settings",
+        "903b4d3255ef4eb2bdf0ba812f495b8f25c6cdec504e581e89ded40d99aa0a39",
+        "a1af9fdbc8b4cbf151b7792f64a0000d7a9711ae40f1e9ecceafb75e6430fc3b"
+      ],
+      [
+        "koreader-settings",
+        "KOReaderSettings",
+        "4b823e76687cb3b5a88d4d1cc787655b97b64ca8359240f3336cdc8c78280006",
+        "57e614b22a7f459e3d0e612b3c6ed2fc77aa0516e5bdb916d081c68ffdcd7abd"
+      ]
+    ]
+  },
+  "sd-error": {
+    "script_sha256": "01c0baa45fd711863e10e1d949a27ddfe2488afc1d99ebfc9583872f956388a1",
+    "refreshes": 2,
+    "converted_refreshes": [
+      1
+    ],
+    "shots": [
+      [
+        "sd-error",
+        "FullScreenMessage",
+        "8b93c702106e9ddfeb095754e3224f9c89d95d059ad46f31beda47d873c9d62d",
+        "c4be76cde0ab2017065b85ca17b29ef5d34988e66d7651922ded8c696d9eb3e0"
+      ]
+    ]
+  },
+  "status-cache": {
+    "script_sha256": "fb730361cb0f842b3de0e226a2154aa03032b4f1e491e474dcc6d54434dcefa8",
+    "refreshes": 15,
+    "converted_refreshes": [
+      1,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14
+    ],
+    "shots": [
+      [
+        "status-bar",
+        "StatusBarSettings",
+        "bd03224d9fe53e7a6cc56f07f9c5920f4fff3fe274b38a1eedd11e1464a43ba4",
+        "5057cb85f542ea0609f31bda3a5cce125aa5f6023857184d0cd3cbda5a20f01f"
+      ],
+      [
+        "status-progress-picker",
+        "StatusBarSettings",
+        "a62b367edc451692449f005d75fe5d1cb981e5b85ac187c0a02d5ff8c1d1b6de",
+        "a7427ad3dfcc8e18239c5d176da5c755633266773a2aa791a0a9b9f885afad56"
+      ]
+    ]
+  },
+  "sync-fixture": {
+    "script_sha256": "65f763d9141845b9ff1f8cbea5ebfad5e171551ffb2e16ec7196551c42e3a542",
+    "refreshes": 18,
+    "converted_refreshes": [
+      1,
+      6,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "shots": [
+      [
+        "clock-settings",
+        "ClockSettings",
+        "ce6a9423c080992b45e93302702718b82a95e3e629a8a99b43586fd5377cd6c3",
+        "8e4bba3fd1853e972ce35cab9b3f100091623d0a75e94ec9f788331c23a2c8d6"
+      ],
+      [
+        "clock-sync-idle",
+        "ClockSync",
+        "c71e1882b812173ea7f32186fc5d067eed790ee44b4d6c6465e8058eba26c168",
+        "d6f551676c2d1175a7cb44ce8243a6fc388516f5edbe7642e0aa07a285f662ba"
+      ],
+      [
+        "clock-sync-offline",
+        "ClockSync",
+        "c71e1882b812173ea7f32186fc5d067eed790ee44b4d6c6465e8058eba26c168",
+        "d6f551676c2d1175a7cb44ce8243a6fc388516f5edbe7642e0aa07a285f662ba"
+      ]
+    ]
+  },
+  "transfer": {
+    "script_sha256": "11721852c2b87a417ec79429fa2b6e70454dc7dd826a652f553e40a5a77f05e4",
+    "refreshes": 9,
+    "converted_refreshes": [
+      1,
+      7,
+      8,
+      9
+    ],
+    "shots": [
+      [
+        "transfer-mode",
+        "NetworkModeSelection",
+        "67555000ac311a0a404d6b83c87e8d4932ee525b31cc7ca30ff00d7754ff908a",
+        "c843e48db81d21fb8eac372958382468645fe34aadcf7b38178972f5ed42fd5b"
+      ],
+      [
+        "calibre-row",
+        "NetworkModeSelection",
+        "d3e483d398c32606efe2c7f9c1edfa4d05a7bfa36d14ee51ba4652ea313c4b6c",
+        "4c55dcd7d8ed9811363a9f95d8af7b95de85a541e624f86dfee05613dc629ab1"
+      ],
+      [
+        "hotspot-row",
+        "NetworkModeSelection",
+        "2b07b965c064246b57253c6523e1516de64c07f85d7d1a168ec11735e37d5711",
+        "81da87e0906c4aab4d371b87ce86edf9105db6fab1792679abe38dc4b265c402"
+      ]
+    ]
+  }
+}

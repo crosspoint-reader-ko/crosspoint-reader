@@ -1,0 +1,91 @@
+"""Verify the historical row mismatch and the isolated immutable-generation prototype."""
+from pathlib import Path
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = ROOT / "build/test"
+BASE = "5caf54ee92866801067edfd8a271b0aee8bb0319"
+OBJECT = "text_golden/CMakeFiles/ClockRolloverPixels.dir/ClockRolloverPixels.cpp.o"
+DRIVER = r"""
+#include <FontCacheManager.h>
+#include <FontDecompressor.h>
+#include <GfxRenderer.h>
+#include <builtinFonts/all.h>
+#include <fontIds.h>
+#include <cassert>
+void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
+void textGoldenScaled(int,uint32_t,int,int,EpdFontFamily::Style) {}
+void testRowsDuringPaint(GfxRenderer&, HalDisplay&);
+int main() {
+  HalDisplay display; GfxRenderer renderer(display); renderer.begin();
+  static EpdFont regular(&ubuntu_10_regular); renderer.insertFont(UI_10_FONT_ID,EpdFontFamily(&regular));
+  FontDecompressor d; assert(d.init()); FontCacheManager c(renderer.getFontMap(),renderer.getSdCardFonts(),renderer.getTtfFonts());
+  c.setFontDecompressor(&d); renderer.setFontCacheManager(&c); testRowsDuringPaint(renderer, display);
+}
+"""
+
+
+def validate_base(process):
+    lines = process.stderr.splitlines()
+    assertion = re.compile(r"(?=.*RowsDuringPaint\.cpp)(?=.*testRowsDuringPaint)(?=.*differences == 0)")
+    if (process.returncode != -signal.SIGABRT or len(lines) != 2 or
+            lines[0] != "Rebuild changed 150 bytes of the active settings frame" or not assertion.search(lines[1])):
+        raise SystemExit("Expected the base pixel mismatch at the row-generation assertion")
+
+
+def main():
+    subprocess.run(["cmake", "--build", HOST, "--target", "ClockRolloverPixels", "-j", "8"], check=True)
+    commands = subprocess.check_output(["ninja", "-t", "commands", "ClockRolloverPixels"], cwd=HOST, text=True)
+    rows = [shlex.split(line) for line in commands.splitlines()]
+    compile_row, = (row for row in rows if "-c" in row and "-MD" in row and OBJECT in row)
+    flags = compile_row[:compile_row.index("-MD")]
+    link = rows[-1]
+    if link[:2] != [":", "&&"] or link[-2:] != ["&&", ":"] or OBJECT not in link:
+        raise ValueError("Cannot identify the ClockRolloverPixels link command")
+    with tempfile.TemporaryDirectory(prefix="fbf3-settings-generation-") as directory:
+        work = Path(directory)
+        driver = work / "main.cpp"
+        driver.write_text(DRIVER)
+        main_object = work / "main.o"
+        subprocess.run([*flags, "-c", driver, "-o", main_object], cwd=HOST, check=True)
+        for label in ("base", "tip"):
+            folder = work / label
+            folder.mkdir()
+            source = ROOT
+            defines = []
+            if label == "base":
+                source = folder
+                defines = ["-DTEST_LIVE_SETTINGS_ROWS"]
+                for name in ("SettingsActivity.cpp", "SettingsUiActivity.cpp"):
+                    path = Path("src/activities/settings") / name
+                    (source / path).parent.mkdir(parents=True, exist_ok=True)
+                    content = subprocess.check_output(["git", "show", f"{BASE}:{path}"], cwd=ROOT)
+                    (source / path).write_bytes(content)
+            tests = ROOT / "test/ui_settings"
+            subprocess.run([sys.executable, tests / "settings_rebuild_methods.py", source,
+                            folder / "settings_rebuild_methods.inc"], check=True)
+            probe = folder / "probe.o"
+            subprocess.run([*flags, *defines, "-I" + str(folder), "-c", tests / "RowsDuringPaint.cpp", "-o", probe],
+                           cwd=HOST, check=True)
+            cmd = link[2:-2]
+            index = cmd.index(OBJECT)
+            cmd[index:index+1] = [main_object, probe]
+            executable = folder / "probe"
+            cmd[cmd.index("-o") + 1] = executable
+            subprocess.run(cmd, cwd=HOST, check=True)
+            result = subprocess.run([executable], cwd=folder, capture_output=True, text=True)
+            print(result.stderr, end="")
+            print(label, "exit", result.returncode, flush=True)
+            if label == "base":
+                validate_base(result)
+            else:
+                result.check_returncode()
+
+
+if __name__ == "__main__":
+    main()
