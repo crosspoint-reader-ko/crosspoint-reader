@@ -22,6 +22,7 @@ pub(crate) enum Query {
     Width,
     #[cfg(feature = "display-uc8253")]
     IsUc8253,
+    AsyncRefresh = 15,
 }
 
 #[repr(u8)]

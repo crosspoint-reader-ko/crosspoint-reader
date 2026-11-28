@@ -283,7 +283,10 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(framebuffer_lend);
   UNUSED_LEAF(framebuffer_restore);
   UNUSED_LEAF(font_ascent);
-  UNUSED_LEAF(render_physical_query);
+  table.render_physical_query = [](uint8_t query) -> uint32_t {
+    leaf(); assert(activeEpub && lockDepth == 1 && query == XP_EPUB_RENDER_ASYNC_REFRESH);
+    return activeEpub->renderer.supportsAsyncRefresh();
+  };
   UNUSED_LEAF(render_physical_operation);
   UNUSED_LEAF(image_read_window);
   UNUSED_LEAF(display_source);
@@ -315,7 +318,6 @@ static const XpEpubLeaves leaves = [] {
     leaf();
     assert(activeEpub && out && lockDepth == 1);
     *out = {};
-    out->async_refresh = activeEpub->renderer.supportsAsyncRefresh();
   };
   table.render_discard_bw = [] {
     leaf();

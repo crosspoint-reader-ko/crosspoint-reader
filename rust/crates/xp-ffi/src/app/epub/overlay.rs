@@ -59,9 +59,8 @@ impl EpubSession {
             unsafe { (hooks.push)(hooks.context) };
             return;
         }
-        let mut geometry = MaybeUninit::<abi::XpEpubGeometry>::uninit();
-        unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
-        let asynchronous = unsafe { geometry.assume_init() }.async_refresh != 0;
+        use super::render_resources::physical::{Physical, Query};
+        let asynchronous = self.leaves.query(Query::AsyncRefresh) != 0;
         self.render_operation(
             access,
             if asynchronous {

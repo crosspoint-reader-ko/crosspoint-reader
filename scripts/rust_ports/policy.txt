@@ -234,7 +234,6 @@ deferred EPUB.popup_input R5 # Runtime-pointer study retirement assignment in RE
 deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
 deferred Runtime.settings_save SET-OWN # Explicit R-RUNTIME decision and ruling 45: synchronous settings serialization, not a page-turn path.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
-physical EPUB.render_geometry xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical EPUB.framebuffer_lend xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.

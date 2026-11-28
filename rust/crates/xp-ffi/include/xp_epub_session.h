@@ -128,7 +128,7 @@ typedef struct {
   int32_t ui_font_12;
   uint8_t title_mode;
   uint8_t has_framebuffer;
-  uint8_t async_refresh;
+  uint8_t async_refresh;  // Reserved in the reader geometry ABI.
   uint8_t xteink_panel;
   uint8_t a4;
 #ifdef XP_APP_TEST
@@ -273,7 +273,8 @@ typedef enum {
   XP_EPUB_RENDER_MODE,
   XP_EPUB_RENDER_INVERTED,
   XP_EPUB_RENDER_WIDTH,
-  XP_EPUB_RENDER_IS_UC8253
+  XP_EPUB_RENDER_IS_UC8253,
+  XP_EPUB_RENDER_ASYNC_REFRESH
 } XpEpubPhysicalQuery;
 
 typedef enum {

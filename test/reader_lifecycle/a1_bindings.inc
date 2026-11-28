@@ -118,11 +118,13 @@ static void bindA1() {
   };
   leaves.render_geometry = [](XpEpubGeometry* out) {
     sceneLeaf(); *out = {}; out->width = 528; out->height = 792;
-    out->has_framebuffer = 1; out->async_refresh = 1; out->title_mode = 1;
+    out->has_framebuffer = 1; out->title_mode = 1;
     out->strip_enabled = XP_STRIP_RENDER; out->ui_font_12 = 1;
   };
   leaves.render_physical_query = [](uint8_t query) -> uint32_t {
-    sceneLeaf(1); assert(query == XP_EPUB_RENDER_IS_UC8253);
+    sceneLeaf(1);
+    if (query == XP_EPUB_RENDER_ASYNC_REFRESH) return 1;
+    assert(query == XP_EPUB_RENDER_IS_UC8253);
     return display.getController() == HalDisplay::Controller::UC8253;
   };
   leaves.framebuffer_view = [](uint32_t* bytes) -> uint8_t* {

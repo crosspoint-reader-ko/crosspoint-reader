@@ -90,7 +90,10 @@ static void bindScenePhysical() {
   };
   leaves.render_geometry = [](XpEpubGeometry* out) {
     sceneLeaf(); *out = {}; out->width = 528; out->height = 792;
-    out->has_framebuffer = 1; out->async_refresh = 1; out->title_mode = 2; out->ui_font_12 = 1;
+    out->has_framebuffer = 1; out->title_mode = 2; out->ui_font_12 = 1;
+  };
+  leaves.render_physical_query = [](uint8_t query) -> uint32_t {
+    sceneLeaf(1); assert(query == XP_EPUB_RENDER_ASYNC_REFRESH); return 1;
   };
   leaves.render_margins = [](int32_t* out) { sceneLeaf(1); for (int i = 0; i < 4; ++i) out[i] = 0; };
   leaves.settings_render_spec = [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {

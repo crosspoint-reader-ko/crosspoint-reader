@@ -91,6 +91,8 @@ uint32_t physicalRenderQuery(GfxRenderer& renderer, uint8_t query) {
   switch (query) {
     case XP_EPUB_RENDER_IS_BW:
       return renderer.getRenderMode() == GfxRenderer::BW;
+    case XP_EPUB_RENDER_ASYNC_REFRESH:
+      return renderer.supportsAsyncRefresh();
     case XP_EPUB_RENDER_IS_UC8253:
       return display.getController() == HalDisplay::Controller::UC8253;
     case XP_EPUB_RENDER_IS_X3:
@@ -449,7 +451,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             out->ui_font_12 = UI_12_FONT_ID;
             out->title_mode = SETTINGS.statusBarSpec().titleMode;
             out->has_framebuffer = target->hasFrameBuffer();
-            out->async_refresh = target->supportsAsyncRefresh();
             out->xteink_panel = gpio.isXteinkDevice() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic() ||
                                 BoardConfig::isEegoA4();
             out->a4 = BoardConfig::isEegoA4();
