@@ -1,5 +1,6 @@
 """Build and identify the default X3 candidate from a clean reader checkout."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shlex
@@ -18,13 +19,23 @@ def clean_commit(repo):
 
 def build(repo, out, addr2line):
     source = clean_commit(repo)
-    out.mkdir(parents=True, exist_ok=False)
     header = out / "banner.h"
-    header.write_text(f'#undef CROSSPOINT_VERSION\n#define CROSSPOINT_VERSION "{BANNER}"\n')
     flags = f"-include {shlex.quote(str(header))} -Wl,--defsym=__fbf_source_{source}=0"
     build_dir = out / "build"
-    subprocess.run(["pio", "run", "-e", "default"], cwd=repo, check=True,
-                   env={**os.environ, "PLATFORMIO_BUILD_DIR": str(build_dir), "PLATFORMIO_BUILD_FLAGS": flags})
+    env = {**os.environ, "PLATFORMIO_BUILD_DIR": str(build_dir), "PLATFORMIO_BUILD_FLAGS": flags}
+    config = subprocess.check_output(["pio", "project", "config", "--json-output"], cwd=repo, env=env, text=True)
+    settings = dict(dict(json.loads(config))["platformio"])
+    # Core omits unset defaults. Check its effective paths before pinning them for the build.
+    for directory in ("src", "include", "lib"):
+        key = directory + "_dir"
+        expected = repo / directory
+        actual = (repo / settings.get(key, directory)).resolve()
+        if actual != expected:
+            raise ValueError(f"candidate {key} resolves to {actual}, expected {expected}")
+        env["PLATFORMIO_" + key.upper()] = str(expected)
+    out.mkdir(parents=True, exist_ok=False)
+    header.write_text(f'#undef CROSSPOINT_VERSION\n#define CROSSPOINT_VERSION "{BANNER}"\n')
+    subprocess.check_call(["pio", "run", "-e", "default"], cwd=repo, env=env)
     if clean_commit(repo) != source:
         raise ValueError("source commit changed during build")
     firmware = build_dir / "default"
