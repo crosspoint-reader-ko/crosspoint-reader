@@ -27,6 +27,7 @@ impl Status {
     fn capture<P: physical::Physical, C: Context>(
         call: &Call<'_, P, C>,
         scratch: *mut u8,
+        attach: impl FnOnce() -> bool,
     ) -> Option<Self> {
         let mut target = unsafe { gray::snapshot()? };
         let t = &mut target.glyphs;
@@ -58,6 +59,10 @@ impl Status {
             return None;
         }
         let mask = Allocation::allocate(call.resources, abi::MEMORY_DEFAULT, bytes.max(1))?;
+        // Source installation can refuse. Sample visible status only after it succeeds.
+        if !attach() {
+            return None;
+        }
         unsafe {
             mask.as_ptr().write_bytes(255, bytes);
             scratch.write_bytes(255, logical_bytes);
@@ -199,6 +204,44 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
     0
 }
 
+impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
+    fn attach(&self, scratch: *mut u8) -> bool {
+        let call = self.call;
+        let Some(fonts) = (unsafe {
+            crate::font_runtime::PresentationFonts::acquire(call.resources.font_owner.get().cast())
+        }) else {
+            return false;
+        };
+        call.prepare_gray();
+        if !call
+            .gray
+            .borrow()
+            .as_ref()
+            .is_some_and(|plan| plan.body_bottom() <= call.frame.owner.frame.page.get().status_top)
+        {
+            return false;
+        }
+        let source = self.source.get().cast::<DisplaySource>();
+        unsafe {
+            source.write(DisplaySource {
+                struct_size: core::mem::size_of::<DisplaySource>() as u32,
+                ctx: ptr::from_ref(self).cast_mut().cast(),
+                scratch,
+                capacity: BYTES as u32,
+                rows: ROWS as u16,
+                width: WIDTH as u16,
+                paint: Some(paint::<P, C>),
+            });
+        }
+        if !call.replay.physical.source(source) {
+            return false;
+        }
+        self.fonts.replace(Some(fonts));
+        self.installed.set(true);
+        true
+    }
+}
+
 impl<P: physical::Physical, C: Context> Renderer for TextTurn<'_, '_, P, C> {
     fn query(&self, q: Query) -> u32 {
         self.call.query(q)
@@ -216,39 +259,11 @@ impl<P: physical::Physical, C: Context> Renderer for TextTurn<'_, '_, P, C> {
             return false;
         }
         let scratch = call.frame.buffer(PlaneBuffer::Scratch);
-        let status = Status::capture(call, scratch);
-        let fonts = status.as_ref().and_then(|_| unsafe {
-            crate::font_runtime::PresentationFonts::acquire(call.resources.font_owner.get().cast())
-        });
-        if fonts.is_some() {
-            call.prepare_gray();
-        }
-        if fonts.is_some()
-            && call.gray.borrow().as_ref().is_some_and(|plan| {
-                plan.body_bottom() <= call.frame.owner.frame.page.get().status_top
-            })
-        {
-            self.status.replace(status);
+        if let Some(status) = Status::capture(call, scratch, || self.attach(scratch)) {
+            self.status.replace(Some(status));
             self.mirror.set(mirror);
-            let source = self.source.get().cast::<DisplaySource>();
-            unsafe {
-                source.write(DisplaySource {
-                    struct_size: core::mem::size_of::<DisplaySource>() as u32,
-                    ctx: ptr::from_ref(self).cast_mut().cast(),
-                    scratch,
-                    capacity: BYTES as u32,
-                    rows: ROWS as u16,
-                    width: WIDTH as u16,
-                    paint: Some(paint::<P, C>),
-                });
-            }
-            if call.replay.physical.source(source) {
-                self.fonts.replace(fonts);
-                self.installed.set(true);
-                return true;
-            }
+            return true;
         }
-        self.status.take();
         call.gray.take();
         call.frame.owner.frame.scratch.release();
         false

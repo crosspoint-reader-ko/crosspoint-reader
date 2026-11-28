@@ -85,6 +85,11 @@ impl Callbacks {
     }
 }
 impl renderer::Context for Callbacks {
+    #[cfg(feature = "display-uc8253")]
+    fn status_target(&self, _: &mut crate::page_render::direct::Target) {
+        self.command(Kind::Status, 0);
+    }
+
     fn now(&self) -> u32 {
         self.fact(Query::Now)
     }
@@ -240,6 +245,7 @@ pub unsafe extern "C" fn xp_epub_test_render_resources_run(
     arena: *const u8,
     length: usize,
     strips: u8,
+    status_top: i32,
 ) {
     let callbacks = &*callbacks;
     renderer::run(
@@ -252,7 +258,7 @@ pub unsafe extern "C" fn xp_epub_test_render_resources_run(
             font: 24,
             left: 7,
             top: 11,
-            status_top: 792,
+            status_top,
             inverted: physical::Physical::query(callbacks, physical::Query::Inverted) != 0,
             ..render_resources::PageGeometry::EMPTY
         },

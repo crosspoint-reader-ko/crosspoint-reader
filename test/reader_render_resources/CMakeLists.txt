@@ -25,7 +25,7 @@ if(TARGET ReaderPageTransfer)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_physical.py
     ${PHYSICAL_DIR} COMMAND_ERROR_IS_FATAL ANY)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    extract_physical.py PhysicalFrame.cpp.in LogParity.cpp.in PixelPhysical.cpp.in Frequency.cpp.in SessionFrame.cpp.in
+    extract_physical.py ResourceCallbacks.h PhysicalFrame.cpp.in LogParity.cpp.in PixelPhysical.cpp.in Frequency.cpp.in SessionFrame.cpp.in
     parent_frame.inc
     ${REPO_ROOT}/test/reader_page_owner/extract_frame.py
     ${REPO_ROOT}/test/reader_page_owner/Frame.cpp.in
@@ -59,20 +59,28 @@ if(TARGET ReaderPageTransfer)
       string(REPLACE ",reader-strips" "" features "${features}")
     endif()
     set(archive ${CMAKE_CURRENT_BINARY_DIR}/full-${mode}/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
-    file(GLOB_RECURSE OWNER_INPUTS CONFIGURE_DEPENDS
-      ${REPO_ROOT}/rust/crates/xp-ffi/src/*.rs)
-    add_custom_command(OUTPUT ${archive}
+    # Cargo tracks the Rust workspace, transitive crates and build-script inputs.
+    add_custom_target(ResourceArchive_${mode}
       COMMAND ${RENDER_RESOURCES_CARGO} build --release --offline --locked
         --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-ffi --target ${XP_FFI_HOST_TRIPLE}
         --target-dir ${CMAKE_CURRENT_BINARY_DIR}/full-${mode} --features ${features}
-      DEPENDS ${OWNER_INPUTS}
+      BYPRODUCTS ${archive}
       VERBATIM)
-    add_custom_target(ResourceArchive_${mode} DEPENDS ${archive})
+    if(mode STREQUAL default AND XP_FFI_HOST_FEATURES MATCHES "(^|,)(display-panel|display-uc8253)(,|$)")
+      add_executable(ReaderResidentPreparation ResidentPreparation.cpp
+        ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
+      add_dependencies(ReaderResidentPreparation ResourceArchive_${mode})
+      target_include_directories(ReaderResidentPreparation PRIVATE
+        ${REPO_ROOT}/rust/crates/xp-ffi/include ${REPO_ROOT}/test/reader_lifecycle)
+      target_compile_options(ReaderResidentPreparation PRIVATE -UNDEBUG)
+      target_link_libraries(ReaderResidentPreparation PRIVATE ${archive})
+      add_test(NAME ReaderResidentPreparation COMMAND ReaderResidentPreparation)
+    endif()
     add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp
       ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
     add_dependencies(ReaderResourceComposition_${mode} ResourceArchive_${mode} ReaderPageTransfer)
     target_include_directories(ReaderResourceComposition_${mode} PRIVATE
-      ${REPO_ROOT}/test/reader_lifecycle/native_render ${PHYSICAL_DIR}/physical ${RESOURCE_INCLUDES} ${REPO_ROOT} ${REPO_ROOT}/lib
+      ${REPO_ROOT}/test/reader_lifecycle/native_render ${PHYSICAL_DIR}/physical ${RESOURCE_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT} ${REPO_ROOT}/lib
       ${REPO_ROOT}/rust/crates/xp-ffi/include)
     target_compile_definitions(ReaderResourceComposition_${mode} PRIVATE ${definitions})
     target_compile_options(ReaderResourceComposition_${mode} PRIVATE -UNDEBUG -include ${REPO_ROOT}/test/reader_lifecycle/legacy_render_wire.h)

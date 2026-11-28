@@ -61,10 +61,7 @@ void fixtureFontEnd(const XpLoadedFonts* owner) {
 fragments = [definition(native, signature) for signature in signatures]
 (out / 'ResourceFrame.cpp').write_text(prefix + '\n'.join(fragments)
     + '\n#undef xp_font_frame_begin\n#undef xp_font_frame_finish\n#undef xp_font_frame_end\n#undef ImageBlock\n}\n' + (here / 'PhysicalFrame.cpp.in').read_text())
-bridge = (here / 'PhysicalFrame.cpp.in').read_text()
-(out / 'ResourceCallbacks.h').write_text('#pragma once\n#include <xp_app.h>\n'
-    '#include <xp_epub_session.h>\n'
-    + definition(bridge, 'struct ResourceCallbacks {') + ';\n')
+(out / 'ResourceCallbacks.h').write_text((here / 'ResourceCallbacks.h').read_text())
 log = definition((here / 'parent_frame.inc').read_text(), '[[gnu::noinline]] void log(uint32_t id) const')
 (out / 'LogParity.cpp').write_text(replace_once((here / 'LogParity.cpp.in').read_text(), '// ACTUAL_LOG', log))
 pixels = (here / 'PixelPhysical.cpp.in').read_text()

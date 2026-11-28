@@ -5,7 +5,8 @@ use xp_ui::reader::render::{self, Buffer, Command, Log, Query, Renderer};
 enum Event {
     Base,
     Counter(u32),
-    Scratch,
+    Borrow,
+    Allocate,
     Skip,
     Plane,
     GrayDisplay,
@@ -36,8 +37,8 @@ impl Renderer for NoGray {
             Command::Allocate {
                 buffer: Buffer::Scratch,
                 bytes: 7920,
-            }
-            | Command::BorrowScratch => Event::Scratch,
+            } => Event::Allocate,
+            Command::BorrowScratch => Event::Borrow,
             Command::Log(Log::ScratchOom) => Event::Skip,
             Command::WritePlane { .. } => Event::Plane,
             Command::GrayDisplay => Event::GrayDisplay,
@@ -59,7 +60,16 @@ fn missing_gray_scratch_finishes_the_same_bw_turn_after_admission_or_rejection()
         render::render_resident(&page);
         assert_eq!(
             page.events.into_inner(),
-            [Event::Base, Event::Counter(3), Event::Scratch, Event::Skip]
+            [
+                Event::Base,
+                Event::Counter(3),
+                if admitted {
+                    Event::Borrow
+                } else {
+                    Event::Allocate
+                },
+                Event::Skip
+            ]
         );
     }
 }
