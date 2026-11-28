@@ -9,9 +9,11 @@
 class Bitmap;
 class GfxRenderer;
 struct RecentBook;
+struct PreparedStatusPreview;
 namespace freeink {
 namespace ui {
 struct HeaderProps;
+class GfxRendererTarget;
 struct Rect;
 struct BitmapRef;
 struct ListItem;
@@ -243,6 +245,8 @@ class BaseTheme {
   static void drawProgressBar(const GfxRenderer& renderer, Rect rect, size_t current, size_t total);
   void drawBatteryLeft(const GfxRenderer& renderer, Rect rect,
                        bool showPercentage = true) const;  // Left aligned (reader mode)
+  static Rect drawBatteryLabelAndOutline(const GfxRenderer&, Rect, bool showPercentage, uint16_t percentage);
+  static void paintBatteryFill(const GfxRenderer&, Rect, uint16_t percentage, bool charging, uint8_t style);
   virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const;
   virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                const char* btn4) const;
@@ -258,6 +262,9 @@ class BaseTheme {
   // screens that own their stack bottom pass backButton = false.
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                           bool backButton = true) const;
+  static freeink::ui::Rect prepareHeader(const GfxRenderer& renderer, Rect rect, const char* title,
+                                         const char* subtitle, bool backButton, freeink::ui::GfxRendererTarget& target,
+                                         freeink::ui::HeaderProps& props);
   // Fill the battery/clock status chrome (settings + theme metrics) into
   // header props, so FUI-native screens drawing their own interactive header
   // carry the same band as drawHeader. Status text is styled with the

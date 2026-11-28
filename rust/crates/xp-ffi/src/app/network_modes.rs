@@ -147,7 +147,15 @@ unsafe impl Host for NativeHost {
             resource_valid: Some(valid),
             resource: Some(paint),
         };
-        unsafe { crate::app::scene::paint(self.app.resources, &wire, &resources) != 0 }
+        unsafe {
+            crate::app::scene::simple_screen(
+                self.app.resources,
+                super::scene::SimpleScreen::NetworkModes,
+                core::ptr::null(),
+                &wire,
+                &resources,
+            ) != 0
+        }
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };

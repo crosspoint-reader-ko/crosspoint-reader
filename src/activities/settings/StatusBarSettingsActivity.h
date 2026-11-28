@@ -32,7 +32,7 @@ class StatusBarSettingsActivity final : public SettingsUiActivity {
 
   void handleSelection();
   const char* headerTitle() const override { return tr(STR_CUSTOMISE_STATUS_BAR); }
-  void drawFooter() override;
+  MappedInputManager::Labels footerLabels() const override;
   void drawPreview() override;
 
   // Row storage: MAX_STATUS_BAR_ITEMS is a compile-time constant, so

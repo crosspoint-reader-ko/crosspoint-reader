@@ -12,6 +12,7 @@ import gzip
 import hashlib
 
 import linked
+from simple_screens import qualify as qualify_simple_screens
 from dictionary_rebind import rebind
 from gray_routes import qualify as qualify_gray_routes
 from plugin_bindings import bind_file_get
@@ -107,14 +108,20 @@ inflate = (
 scratch_drop = "core::ptr::drop_glue::<xp_core::epub::cache::Scratch>"
 vec_drop = "core::ptr::drop_glue::<alloc::vec::Vec<u8>>"
 proof["scratch drop"] = {}
-if scratch_drop not in by_name:
-    if vec_drop not in by_name:
-        vec_drop = "<alloc::raw_vec::RawVec<u8> as core::ops::drop::Drop>::drop"
+@cache
+def free_tail(target):
     body = (
-        (work / "all-disassembly.txt").read_text().split("<" + vec_drop + ">:\n", 1)[1].split("\n\n", 1)[0]
+        (work / "all-disassembly.txt").read_text().split("<" + target + ">:\n", 1)[1].split("\n\n", 1)[0]
     )
     (tail,) = [line for line in body.splitlines() if "<heap_caps_free>" in line]
     assert "jr\t" in tail and "addi\tsp,sp,16" in body
+    return tail
+
+
+if scratch_drop not in by_name:
+    if vec_drop not in by_name:
+        vec_drop = "<alloc::raw_vec::RawVec<u8> as core::ops::drop::Drop>::drop"
+    tail = free_tail(vec_drop)
     for name, row in spec["routes"].items():
         steps = row["segments"]
         if scratch_drop in steps:
@@ -126,8 +133,23 @@ if scratch_drop not in by_name:
                 target_frame=by_name["heap_caps_free"]["frame"],
             )
             steps[i] = vec_drop
+compat_prewarm = "<xp_ffi::font_runtime::Compat as xp_core::font::runtime::SdFontCacheCompat>::prewarm"
+sd_prewarm = "xp_ffi::font_sd::prewarm"
+proof["sd prewarm"] = {}
+
+
+def rebind_sd_prewarm(name, steps):
+    if compat_prewarm in by_name or compat_prewarm not in steps:
+        return
+    i = steps.index(compat_prewarm)
+    assert steps[i + 1] == "<xp_core::sdfont::pool::Cache>::prewarm_span"
+    proof["sd prewarm"][name] = [call_edge(steps[i - 1], sd_prewarm), call_edge(sd_prewarm, steps[i + 1])]
+    steps[i] = sd_prewarm
+
+
 for name, row in spec["routes"].items():
     steps = row["segments"]
+    rebind_sd_prewarm(name, steps)
     if inflate in steps and inflate not in by_name:
         i = steps.index(inflate)
         caller, callee = steps[i - 1], steps[i + 1]
@@ -504,17 +526,27 @@ for original, checked, patch in (
         for label, row in expected["routes"].items():
             chain = row["segments"]
             original = original_routes[label]["segments"]
+            if label in proof["font"] and font_old in chain:
+                i = chain.index(font_old)
+                assert proof["font"][label] == [call_edge(chain[i - 1], font_new), call_edge(font_new, chain[i + 1])]
+                chain[i] = font_new
+            rebind_sd_prewarm(label, chain)
             if inflate in by_name and inflate in original and inflate not in chain:
                 i = original.index(inflate)
                 caller, callee = original[i - 1], original[i + 1]
                 proof["inlined inflate"][label] = [call_edge(caller, inflate), call_edge(inflate, callee)]
                 chain.insert(chain.index(callee), inflate)
             canonical_drop = "core::ptr::drop_glue::<alloc::vec::Vec<u8>>"
-            if canonical_drop in chain and vec_drop != canonical_drop:
+            if canonical_drop in chain:
                 i = chain.index(canonical_drop)
-                assert chain[i + 1] == "heap_caps_free"
-                call_edge(chain[i - 1], vec_drop)
-                chain[i] = vec_drop
+                target = scratch_drop if scratch_drop in original and scratch_drop in by_name else vec_drop
+                if target != canonical_drop:
+                    assert chain[i + 1] == "heap_caps_free"
+                    incoming = call_edge(chain[i - 1], target)
+                    proof["scratch drop"][label] = dict(
+                        incoming=incoming, tail=free_tail(target), target_frame=by_name["heap_caps_free"]["frame"]
+                    )
+                    chain[i] = target
             if old_stream not in by_name and old_stream in chain:
                 i = chain.index(old_stream)
                 call_edge(chain[i-1], new_stream)
@@ -533,11 +565,29 @@ for original, checked, patch in (
         assert expected == actual, patch
         continue
     assert expected == json.loads(checked.read_text()), patch
+# This qualification starts from the checked route table and only selects physical edges from this ELF.
+simple_proof = qualify_simple_screens(spec["routes"], by_name, blocks, call_edge)
+(work / "simple-screens.json").write_text(json.dumps(simple_proof, indent=2) + "\n")
+attestations.write_text(json.dumps(att, indent=2) + "\n")
 # These monomorphizations can fold into their caller or a sibling closure.
 text_read = "<xp_ffi::app::resources::Text>::read::<<xp_ffi::app::epub::book_owner::cache::Cursor>::text::{closure#0}>"
 proof["folded_render"] = {}
 for name, row in spec["routes"].items():
     steps = row["segments"]
+    runner = "xp_ffi::app::epub::render_resources::renderer::run::<xp_ffi::app::epub::abi::XpEpubLeaves, xp_ffi::app::epub::render::RenderContext>"
+    if runner not in by_name and runner in steps:
+        i = steps.index(runner)
+        caller, callee = steps[i - 1], steps[i + 1]
+        assert caller == "<xp_ffi::app::epub::EpubSession>::render"
+        if callee.startswith("core::ptr::drop_glue::<"):
+            proof["folded_render"].setdefault(name, []).append(instruction_edge(caller, callee))
+            steps.pop(i)
+        else:
+            helper = "xp_ui::reader::render::render"
+            proof["folded_render"].setdefault(name, []).extend(
+                [instruction_edge(caller, helper), instruction_edge(helper, callee)]
+            )
+            steps[i] = helper
     paint = "xp_ffi::page_render::direct::paint"
     render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
     if render in by_name and paint in steps:

@@ -271,3 +271,16 @@ deferred App.text_draw THEME-CHROME # Reader toolbar_view.rs:140 and children/li
 deferred App.text_box_height THEME-CHROME # Reader children/list.rs:188 measures wrapped menu text through the same shared native chrome.
 deferred EPUB.child_header THEME-CHROME # Reader children/list.rs:53 -> RustReaderDrawing.cpp drawReaderHeader uses the shared native theme header.
 deferred App.footer_draw THEME-CHROME # Reader children/list.rs:59 and book_render.rs book_error draw shared native hints on menu and error screens.
+
+# FBF-3 simple-screen physical resources over the 5caf54ee9 buffered path.
+import xp_native_simple_screen # Bind one UC8253 header/footer to the calling keyboard, settings, network menu or dialog presentation.
+callback xp_native_simple_screen # Returns writable target and paint slots owned by the synchronous loan. The caller fills the paint slot with xp_native_render_target.
+import xp_native_simple_chrome # Paint only the two physical chrome handles from the same presentation.
+import xp_native_simple_release # Drop the synchronous presentation's native resources before owner publication.
+physical Legacy.create xp_font_screen_begin xp_font_screen_end # BootActivity::paintSplash borrows the render task's font scan until its buffered draw and optional replay finish.
+physical xp_native_simple_screen xp_font_screen_begin xp_font_screen_end # Constructing the presentation starts its font scope; allocation failure closes it on this same path.
+physical xp_native_simple_release xp_font_screen_end # Close the synchronous font loan before publishing the UI.
+dispatch simple.footer .*SimpleScreenPresentation11paintChrome.* _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15drawButtonHints.* # The presentation holds the active theme through paint and invokes its footer method.
+deferred xp_native_simple_screen THEME-CHROME # The translated title and confirmation hints belong to one synchronous simple-screen presentation.
+deferred xp_native_simple_chrome THEME-CHROME # This presentation owns the native SDK header, footer and their text measurement and glyph callbacks.
+physical xp_native_simple_chrome xp_hal_clock_read xp_hal_clock_format xp_hal_power_battery # The first header paint captures its independent original clock and battery readings. Replays use that capture.

@@ -77,7 +77,7 @@ unsafe impl Host for Physical {
     fn with_metrics<R>(&self, _: impl FnOnce(&Metrics) -> R) -> R {
         panic!("unpainted shell")
     }
-    fn paint(&self, _: &Scene<'_>, _: &mut impl Resources) -> bool {
+    fn paint(&self, _: &Scene<'_>, _: &[u8], _: &mut impl Resources) -> bool {
         panic!("unpainted shell")
     }
     fn chrome(&self, _: &Command, _: Rect, _: &[u8]) {

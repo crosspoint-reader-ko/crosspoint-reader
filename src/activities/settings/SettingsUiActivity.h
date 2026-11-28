@@ -24,6 +24,7 @@ class SettingsUiActivity : public RustActivityAdapter {
   void onEnter() override;
   void onExit() override;
   void loop() override;
+  void render(RenderLock&& lock) override;
 
  protected:
   bool hasUiStorage() const { return commands != nullptr; }
@@ -34,6 +35,7 @@ class SettingsUiActivity : public RustActivityAdapter {
   virtual const char* headerTitle() const { return nullptr; }
   virtual const char* headerTrailing() const { return nullptr; }
   virtual void drawFooter();
+  virtual MappedInputManager::Labels footerLabels() const;
   virtual void drawPreview() {}
   virtual uint8_t screenFlags() const { return 0; }
   virtual bool smallLabelsOnTouch() const { return false; }

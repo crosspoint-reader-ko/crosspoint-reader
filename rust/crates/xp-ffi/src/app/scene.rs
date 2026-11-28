@@ -16,6 +16,32 @@ pub(super) unsafe fn paint(
     }
 }
 
+#[repr(u8)]
+pub(super) enum SimpleScreen {
+    Keyboard,
+    SettingsRoot,
+    NetworkModes,
+    Dialog,
+}
+
+/// Each owner keeps the scene, text and native resources alive until painting returns.
+#[inline(always)]
+pub(super) unsafe fn simple_screen(
+    services: &abi::Resources,
+    screen: SimpleScreen,
+    keyboard_title: *const u8,
+    scene: &SceneView,
+    resources: &Paint,
+) -> u8 {
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    if let Some(result) = unsafe { simple::try_paint(screen, keyboard_title, scene, resources) } {
+        return result;
+    }
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    let _ = (screen, keyboard_title);
+    unsafe { paint(services, scene, resources) }
+}
+
 /// # Safety
 /// The current renderer, scene and resources obey the synchronous scene loan contract.
 pub(crate) unsafe fn paint_current(scene: *const SceneView, resources: *const Paint) -> u8 {
@@ -44,3 +70,6 @@ pub unsafe extern "C" fn xp_app_test_scene_paint(
 ) -> u8 {
     unsafe { paint_current(scene, resources) }
 }
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod simple;

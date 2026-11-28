@@ -1,0 +1,262 @@
+#include "SimpleScreenPresentation.h"
+
+#include <Logging.h>
+#include <Memory.h>
+
+#include "PreparedStatusPreview.h"
+#include "UITheme.h"
+
+SimpleScreenPresentation::SimpleScreenPresentation(GfxRenderer& renderer, const XpUiScene& scene, XpUiPaint source,
+                                                   uint32_t headerId, uint32_t footerId, Footer footer)
+    : renderer(renderer), scene(scene), source(source), headerId(headerId), footerId(footerId), footer(footer) {}
+
+SimpleScreenPresentation::~SimpleScreenPresentation() = default;
+
+bool SimpleScreenPresentation::prepareHeader(const char* title, const char* subtitle, bool backButton) {
+  for (uint16_t i = 0; i < scene.command_count; ++i) {
+    const XpUiCommand& command = scene.commands[i];
+    if (command.resource == headerId) {
+      headerTitle = title;
+      headerSubtitle = subtitle;
+      headerBackButton = backButton;
+      header = makeUniqueNoThrow<PreparedHeader>();
+      if (!header) return false;
+    }
+    if (command.resource == 0x80000003u && headerId == 0x80000001u) {
+      preview = makeUniqueNoThrow<PreparedStatusPreview>();
+      if (!preview) return false;
+    }
+  }
+  return true;
+}
+
+uint8_t SimpleScreenPresentation::valid(void* context, uint32_t handle, uint32_t generation) {
+  auto& self = *static_cast<SimpleScreenPresentation*>(context);
+  return self.source.resource_valid && self.source.resource_valid(self.source.context, handle, generation);
+}
+
+void SimpleScreenPresentation::paintResource(void* context, const XpGlyphTarget* target, const XpUiCommand* command,
+                                             XpUiRect clip) {
+  auto& self = *static_cast<SimpleScreenPresentation*>(context);
+  if (self.preview && command->resource == 0x80000003u) {
+    self.preview->paint(self.renderer);
+    return;
+  }
+  if (command->resource == self.headerId || command->resource == self.footerId) {
+    if (self.chromeClip) {
+      const auto previous = self.renderer.getClipRect();
+      self.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+      self.paintChrome(*command, clip);
+      self.renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
+    } else {
+      self.paintChrome(*command, clip);
+    }
+    return;
+  }
+  self.source.resource(self.source.context, target, command, clip);
+}
+
+void SimpleScreenPresentation::paintChrome(const XpUiCommand& command, XpUiRect clip) {
+  if (command.resource == headerId) {
+    if (!header) return;
+    if (!headerCaptured) {
+      if (buffered) return;
+      if (!headerTitle && GUI.homeThemeKind() == 3) {
+        header.reset();
+        return;
+      }
+      const auto r = command.rect;
+      header->capture(renderer, Rect{r.x, r.y, r.w, r.h}, headerTitle, headerSubtitle, headerBackButton);
+      headerCaptured = true;
+    }
+    header->paint(renderer);
+    return;
+  }
+  if (command.resource == footerId) {
+    if (!footerTheme && buffered) return;
+    const auto previous = renderer.getClipRect();
+    if (portraitFooterClip) {
+      const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+      switch (renderer.getOrientation()) {
+        case GfxRenderer::Portrait:
+          break;
+        case GfxRenderer::LandscapeClockwise:
+          clip = {clip.y, static_cast<int16_t>(w - clip.x - clip.w), clip.h, clip.w};
+          break;
+        case GfxRenderer::PortraitInverted:
+          clip = {static_cast<int16_t>(w - clip.x - clip.w), static_cast<int16_t>(h - clip.y - clip.h), clip.w, clip.h};
+          break;
+        case GfxRenderer::LandscapeCounterClockwise:
+          clip = {static_cast<int16_t>(h - clip.y - clip.h), clip.x, clip.h, clip.w};
+          break;
+      }
+      renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+    }
+    if (!footerTheme) {
+      hints = footer.labels(footer.owner);
+      footerTheme = &GUI;
+    }
+    footerTheme->drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
+    if (portraitFooterClip) renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
+    return;
+  }
+}
+
+bool SimpleScreenPresentation::prepareBands() {
+  if (!buffered) return false;
+#if FREEINK_DEVICE_X3 || defined(XP_APP_TEST)
+  return fonts.prepareBands();
+#else
+  return true;
+#endif
+}
+
+bool SimpleScreenPresentation::paintBand(const XpGlyphTarget& target) {
+  if (!buffered) return false;
+#if FREEINK_DEVICE_X3 || defined(XP_APP_TEST)
+  if (!fonts.readyForBands()) return false;
+#endif
+  const XpUiPaint bindings{this, nullptr, nullptr, valid, paintResource};
+  return renderer.drawUiScene(scene, target, &bindings);
+}
+
+bool SimpleScreenPresentation::paintBuffered() {
+  const XpUiPaint bindings{this, nullptr, nullptr, valid, paintResource};
+  if (!renderer.drawUiScene(scene, &bindings)) return false;
+  buffered = true;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  while (nextComparisonBand()) {
+    XpPageTarget page{};
+    renderer.pageTarget(page);
+    if (!paintBand(page.glyphs)) break;
+  }
+  endComparison();
+#endif
+  return true;
+}
+
+#if FREEINK_DEVICE_X3
+#include <I18n.h>
+#include <xp_simple_screen.h>
+#include <xp_ui_network.h>
+
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
+
+namespace {
+// The Rust rasterizer borrows these outputs in the same allocation as its chrome.
+// Keeping them off the render stack preserves the keyboard's SD font lookup margin.
+struct RustScreenPresentation final : SimpleScreenPresentation {
+  using SimpleScreenPresentation::SimpleScreenPresentation;
+  XpPageTarget target;
+  XpUiPaint paint;
+};
+}  // namespace
+
+void* xp_native_simple_screen(XpSimpleScreen screen, const char* keyboardTitle, const XpUiScene* scene,
+                              XpSimpleChrome* out) {
+  if (display.getController() != HalDisplay::Controller::UC8253) return nullptr;
+  uint32_t headerId = UINT32_MAX;
+  uint32_t footerId = UINT32_MAX;
+  const char* title = nullptr;
+  const char* trailing = nullptr;
+  switch (screen) {
+    case XP_SIMPLE_KEYBOARD:
+      headerId = 1;
+      footerId = 2;
+      title = keyboardTitle;
+      break;
+    case XP_SIMPLE_SETTINGS_ROOT:
+      headerId = 0x80000001u;
+      footerId = 0x80000002u;
+      title = tr(STR_SETTINGS_TITLE);
+      trailing = CROSSPOINT_VERSION;
+      break;
+    case XP_SIMPLE_NETWORK_MODES:
+      headerId = XP_UI_NETWORK_HEADER;
+      footerId = XP_UI_NETWORK_FOOTER;
+      title = tr(STR_FILE_TRANSFER);
+      break;
+    case XP_SIMPLE_DIALOG:
+      // Interval paints over its parent. Only the full-screen confirmation and message clear.
+      if (scene->command_count == 0 || scene->commands[0].kind != XP_UI_CLEAR) return nullptr;
+      footerId = 1001;
+      break;
+    default:
+      return nullptr;
+  }
+
+  SimpleScreenPresentation::Footer footer{&mappedInputManager, [](const void* owner) {
+                                            return static_cast<const MappedInputManager*>(owner)->mapLabels(
+                                                tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+                                          }};
+  if (screen == XP_SIMPLE_KEYBOARD) {
+    footer.labels = [](const void* owner) {
+      return static_cast<const MappedInputManager*>(owner)->mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT),
+                                                                      tr(STR_DIR_RIGHT));
+    };
+  }
+  auto presentation =
+      makeUniqueNoThrow<RustScreenPresentation>(renderer, *scene, XpUiPaint{}, headerId, footerId, footer);
+  if (!presentation || !presentation->prepareHeader(title, trailing, true)) return nullptr;
+  if (screen == XP_SIMPLE_DIALOG) presentation->setPortraitFooterClip();
+  *out = {headerId, footerId, &presentation->target, &presentation->paint};
+  return presentation.release();
+}
+
+void xp_native_simple_chrome(void* context, const XpUiCommand* command, XpUiRect clip) {
+  static_cast<RustScreenPresentation*>(context)->paintChrome(*command, clip);
+}
+
+void xp_native_simple_release(void* context) {
+  auto* presentation = static_cast<RustScreenPresentation*>(context);
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  presentation->endComparison();
+#endif
+  delete presentation;
+}
+
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+bool SimpleScreenPresentation::nextComparisonBand() {
+  buffered = true;
+  XpPageTarget page{};
+  renderer.pageTarget(page);
+  auto& target = page.glyphs;
+  constexpr int rows = GfxRenderer::comparisonBandRows;
+  if (!comparisonBand) {
+    if (!prepareBands()) {
+      LOG_ERR("FBF", "Screen font resources unavailable for replay");
+      return false;
+    }
+    if (!target.buffer || target.strip || target.plane != GfxRenderer::BW) return false;
+    comparisonBand = makeUniqueNoThrow<uint8_t[]>(rows * target.stride);
+    if (!comparisonBand) {
+      LOG_ERR("FBF", "Cannot allocate comparison band");
+      return false;
+    }
+    reference = target.buffer;
+  } else {
+    if (memcmp(comparisonBand.get(), reference + previousRow * target.stride, comparisonRows * target.stride)) {
+      return false;
+    }
+    previousRow += comparisonRows;
+  }
+  if (previousRow >= target.height) return false;
+  comparisonRows = std::min<int32_t>(rows, target.height - previousRow);
+  memset(comparisonBand.get(), 0xa5, comparisonRows * target.stride);
+  renderer.beginStripTarget(comparisonBand.get(), previousRow, comparisonRows);
+  return true;
+}
+
+void SimpleScreenPresentation::endComparison() {
+  if (!comparisonBand) return;
+  renderer.endStripTarget();
+  if (previousRow != display.getDisplayHeight())
+    LOG_ERR("FBF", "Simple-screen comparison failed at row %d", previousRow);
+}
+
+uint8_t xp_native_simple_next_band(void* context) {
+  return static_cast<RustScreenPresentation*>(context)->nextComparisonBand();
+}
+#endif
+#endif

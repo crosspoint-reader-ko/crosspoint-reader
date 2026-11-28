@@ -110,7 +110,7 @@ const SettingsUiRow* ClockSyncActivity::rowAt(int index) const {
   row.label = I18N.get(titles[index]);
   switch (index) {
     case 1:
-      row.value = syncedTime[0] ? currentTime : nullptr;
+      row.value = currentTime[0] ? currentTime : nullptr;
       break;
     case 2:
       row.value = tr(STR_CLOCK_SYNC_NO_WIFI_HINT);
@@ -122,9 +122,9 @@ const SettingsUiRow* ClockSyncActivity::rowAt(int index) const {
   return &row;
 }
 void ClockSyncActivity::prepareRows() {
-  snprintf(currentTime, sizeof(currentTime), "%s %s", tr(STR_CURRENT_TIME), syncedTime);
+  currentTime[0] = '\0';
+  if (syncedTime[0]) snprintf(currentTime, sizeof(currentTime), "%s %s", tr(STR_CURRENT_TIME), syncedTime);
 }
-void ClockSyncActivity::drawFooter() {
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+MappedInputManager::Labels ClockSyncActivity::footerLabels() const {
+  return mappedInput.mapLabels(tr(STR_BACK), "", "", "");
 }

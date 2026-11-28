@@ -508,17 +508,16 @@ void SettingsActivity::prepareRows() {
   }
 }
 
-void SettingsActivity::drawFooter() {
+MappedInputManager::Labels SettingsActivity::footerLabels() const {
   const int selected = selectedIndex();
   const bool picker =
       selected >= 0 && selected < static_cast<int>(settings.size()) &&
       (settings[selected].type == SettingType::ACTION || settings[selected].nameId == StrId::STR_TIME_TO_SLEEP);
-  const auto labels =
-      mappedInput.mapLabels(tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  return mappedInput.mapLabels(tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP),
+                               tr(STR_DIR_DOWN));
 }
 
 void SettingsActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
-  SettingsUiActivity::render(std::move(lock));
+  RustActivityAdapter::render(std::move(lock));
 }

@@ -30,7 +30,13 @@ void GfxRenderer::drawUiText(const XpUiCommand& command, XpUiRect clip, const ch
 
 XpUiPaint GfxRenderer::uiPaint() const {
   return {const_cast<GfxRenderer*>(this),
-          [](void* p, const XpGlyphTarget*) { static_cast<GfxRenderer*>(p)->clearScreen(); },
+          [](void* p, const XpGlyphTarget* target) {
+            if (target->strip) {
+              memset(target->buffer, 0xff, target->stride * target->rows);
+            } else {
+              static_cast<GfxRenderer*>(p)->clearScreen();
+            }
+          },
           [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip, const char* text) {
             static_cast<GfxRenderer*>(p)->drawUiText(*c, clip, text);
           },
@@ -69,3 +75,26 @@ bool GfxRenderer::drawUiScene(const XpUiScene& scene, const XpGlyphTarget& targe
   setClipRect(previousClip[0], previousClip[1], previousClip[2], previousClip[3]);
   return result;
 }
+
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <Memory.h>
+
+bool GfxRenderer::compareUiBands(const XpUiScene& scene, const XpUiPaint* resources) const {
+  auto target = glyphTarget();
+  const uint8_t* reference = target.buffer;
+  auto scratch = makeUniqueNoThrow<uint8_t[]>(comparisonBandRows * target.stride);
+  if (!scratch || !reference || target.strip || target.plane != BW) return false;
+  target.buffer = scratch.get();
+  target.strip = 1;
+  for (int y = 0; y < target.height; y += comparisonBandRows) {
+    target.originY = y;
+    target.rows = std::min<int32_t>(comparisonBandRows, target.height - y);
+    target.bufferLen = target.rows * target.stride;
+    memset(target.buffer, 0xa5, target.bufferLen);
+    if (!drawUiScene(scene, target, resources) ||
+        memcmp(target.buffer, reference + y * target.stride, target.bufferLen) != 0)
+      return false;
+  }
+  return true;
+}
+#endif

@@ -28,6 +28,11 @@ bool RustActivityAdapter::paintRustScene(const XpUiScene& scene, bool publish) {
     rejectRustScene();
     return false;
   }
+  finishPaintedScene(scene, publish);
+  return true;
+}
+
+void RustActivityAdapter::finishPaintedScene(const XpUiScene& scene, bool publish) {
   if (publish) publishRustScene(scene);
   switch (static_cast<XpUiRefresh>(scene.refresh)) {
     case XP_UI_NONE:
@@ -42,7 +47,6 @@ bool RustActivityAdapter::paintRustScene(const XpUiScene& scene, bool publish) {
       renderer.displayBuffer(HalDisplay::FULL_REFRESH);
       break;
   }
-  return true;
 }
 
 void RustActivityAdapter::render(RenderLock&&) {

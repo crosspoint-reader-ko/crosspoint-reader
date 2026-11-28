@@ -280,6 +280,7 @@ void GfxRenderer::ensureSdGlyphsResident(const int fontId, const char* text, con
   const uint8_t styleMask = static_cast<uint8_t>(1u << (static_cast<uint8_t>(style) & 0x03));
 #ifdef XP_APP_TEST
   if (sdIt != sdCardFonts_.end()) {
+    if (xp_font_screen_observe(fontMap.raw(), fontId, style, text)) return;
     sdIt->second->prewarm(text, styleMask, metadataOnly, /*loadKernLig=*/false);
     return;
   }
@@ -1017,7 +1018,26 @@ void GfxRenderer::drawImage(const uint8_t bitmap[], const int x, const int y, co
     case LandscapeCounterClockwise:
       break;
   }
-  // TODO: Rotate bits
+  // The SDK rotates the placement only. The bitmap itself stays in physical row order.
+  if (_stripActive) {
+    if (rotatedX < 0 || rotatedY < 0) return;
+    const int first = std::max(rotatedY, _stripY0);
+    const int end = std::min(rotatedY + height, _stripY0 + _stripRows);
+    const int columns = std::min(width, static_cast<int>(panelWidth) - rotatedX);
+    for (int row = first; row < end; ++row) {
+      const auto* src = bitmap + (row - rotatedY) * ((width + 7) / 8);
+      auto* dst = _stripBuf + (row - _stripY0) * panelWidthBytes;
+      for (int col = 0; col < columns; ++col) {
+        const int xPhysical = rotatedX + col;
+        const auto mask = static_cast<uint8_t>(0x80u >> (xPhysical & 7));
+        if (src[col / 8] & (0x80u >> (col & 7)))
+          dst[xPhysical / 8] |= mask;
+        else
+          dst[xPhysical / 8] &= static_cast<uint8_t>(~mask);
+      }
+    }
+    return;
+  }
   display.drawImage(bitmap, rotatedX, rotatedY, width, height);
 }
 

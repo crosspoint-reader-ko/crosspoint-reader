@@ -186,7 +186,7 @@ unsafe impl Host for Platform {
             line_height: Some(line),
         })
     }
-    fn paint(&self, scene: &Scene<'_>, resources: &mut impl Resources) -> bool {
+    fn paint(&self, scene: &Scene<'_>, _title: &[u8], resources: &mut impl Resources) -> bool {
         let before = self.0.physical.get();
         for (resource, generation) in [(0, 1), (1, 2), (0x105, 1), (u32::MAX, 1)] {
             assert!(!resources.valid(resource, generation));

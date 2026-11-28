@@ -211,7 +211,7 @@ class SettingsActivity final : public SettingsUiActivity {
   void activateIndex(int index) override;
   bool handleCustomInput() override;
   const char* headerTitle() const override;
-  void drawFooter() override;
+  MappedInputManager::Labels footerLabels() const override;
 
  public:
   SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section);

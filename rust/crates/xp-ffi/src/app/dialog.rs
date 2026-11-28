@@ -140,7 +140,15 @@ unsafe impl Host for NativeHost {
             refresh: scene.refresh as u8,
             reserved: 0,
         };
-        unsafe { crate::app::scene::paint(self.app.resources, &wire, &bindings(resources)) != 0 }
+        unsafe {
+            crate::app::scene::simple_screen(
+                self.app.resources,
+                super::scene::SimpleScreen::Dialog,
+                core::ptr::null(),
+                &wire,
+                &bindings(resources),
+            ) != 0
+        }
     }
     fn text(&self, command: &Command, clip: Rect, text: &CStr) {
         unsafe { (self.app.resources.text_draw)(command, clip, native_text(text)) };

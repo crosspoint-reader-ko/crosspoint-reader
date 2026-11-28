@@ -17,6 +17,7 @@
 #include "RecentBooksStore.h"
 #include "clippings/SelectionGeometry.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/PreparedStatusPreview.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -82,8 +83,29 @@ void BaseTheme::drawBatteryLightningBolt(const GfxRenderer& renderer, int boltX,
 }
 
 void BaseTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const {
-  const bool charging = gpio.isUsbConnected();
+  paintBatteryFill(renderer, rect, percentage, gpio.isUsbConnected(), 0);
+}
 
+void BaseTheme::paintBatteryFill(const GfxRenderer& renderer, Rect rect, uint16_t percentage, bool charging,
+                                 uint8_t style) {
+  if (style == 1) {
+    if (charging) {
+      // Solid fill when charging so lightning bolt is visible
+      renderer.fillRect(rect.x + 2, rect.y + 2, rect.width - 5, rect.height - 4);
+      drawBatteryLightningBolt(renderer, rect.x + 4, rect.y + 2);
+    } else {
+      if (percentage > 10) {
+        renderer.fillRect(rect.x + 2, rect.y + 2, 3, rect.height - 4);
+      }
+      if (percentage > 40) {
+        renderer.fillRect(rect.x + 6, rect.y + 2, 3, rect.height - 4);
+      }
+      if (percentage > 70) {
+        renderer.fillRect(rect.x + 10, rect.y + 2, 3, rect.height - 4);
+      }
+    }
+    return;
+  }
   const int maxFillWidth = rect.width - 5;
   const int fillHeight = rect.height - 4;
   if (maxFillWidth <= 0 || fillHeight <= 0) {
@@ -109,8 +131,13 @@ void BaseTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t
 }
 
 void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const bool showPercentage) const {
-  // Left aligned: icon on left, percentage on right (reader mode)
   const uint16_t percentage = powerManager.getBatteryPercentage();
+  const Rect iconRect = drawBatteryLabelAndOutline(renderer, rect, showPercentage, percentage);
+  fillBatteryIcon(renderer, iconRect, percentage);
+}
+
+Rect BaseTheme::drawBatteryLabelAndOutline(const GfxRenderer& renderer, Rect rect, bool showPercentage,
+                                           uint16_t percentage) {
   // Center the icon on the digits' ink, which sits a font-dependent distance
   // below the text line's top (the font scales with uiScale).
   int y = rect.y + 6;
@@ -129,7 +156,7 @@ void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const bo
 
   const Rect iconRect{rect.x, y, rect.width, rect.height};
   drawBatteryOutline(renderer, rect.x, y, rect.width, rect.height);
-  fillBatteryIcon(renderer, iconRect, percentage);
+  return iconRect;
 }
 
 void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
@@ -402,38 +429,21 @@ freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freei
                            static_cast<int16_t>(rect.width - l - r), static_cast<int16_t>(rect.height - offset)};
 }
 
-void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
-                           const bool backButton) const {
-  // Every activity header renders through the FreeInkUI header + battery
-  // indicator components, styled by the active theme's tokens (padding,
-  // centering, underline). Non-interactive frame: no hit rects registered.
+static freeink::ui::Rect configureHeader(const GfxRenderer& renderer, Rect rect, const char* title,
+                                         const char* subtitle, bool backButton, const freeink::ui::ThemeTokens& tokens,
+                                         freeink::ui::HeaderProps& props) {
   namespace fui = freeink::ui;
-  const auto spec = uiScaleSpec();
-  fui::GfxRendererFrame<1> ui(renderer, spec.smallFontId, spec.bodyFontId, spec.titleFontId);
-  // Refresh the app-wide shared tokens instead of copying ~1.5KB of
-  // ThemeTokens onto this render-path stack frame; the values derived here
-  // are identical to what every FreeInkApp screen derives. Goes through the
-  // same publish-a-fresh-slot path applySharedUiTheme() uses (see
-  // UiAppHelpers.h) rather than overwriting the previously-published
-  // instance in place, since some other FreeInkApp could be mid-read of it.
-  const fui::ThemeTokens& tokens = refreshSharedUiThemeTokens(ui.target);
-  // Header status text (battery percent, right label) stays at the fixed
-  // small font like the legacy headers; the uiScale small font is for list
-  // subtitles.
-  ui.target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
-  ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
-
-  fui::HeaderProps props;
   props.title = title;
   props.rightLabel = subtitle;  // firmware headers right-align the secondary text
   // Battery + clock chrome and their title reserves live in the FreeInkUI
   // header component; this only fills the values from settings and metrics.
-  applyHeaderStatus(renderer, props);
+  BaseTheme::applyHeaderStatus(renderer, props);
   // Callers pass a full-width header rect; headerBand fits it to the board's bezel.
-  const fui::Rect band = headerBand(renderer,
-                                    fui::Rect{static_cast<int16_t>(rect.x), static_cast<int16_t>(rect.y),
-                                              static_cast<int16_t>(rect.width), static_cast<int16_t>(rect.height)},
-                                    props);
+  const fui::Rect band =
+      BaseTheme::headerBand(renderer,
+                            fui::Rect{static_cast<int16_t>(rect.x), static_cast<int16_t>(rect.y),
+                                      static_cast<int16_t>(rect.width), static_cast<int16_t>(rect.height)},
+                            props);
   if (rect.height < UITheme::getInstance().getMetrics().headerHeight) {
     // Short bands (home) are not split into strip + content row: the title
     // centers on the band, clear of the band's bottom edge.
@@ -466,7 +476,35 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
     props.styles.normal.border = fui::Paint::solid(fui::Color::Black);
     props.styles.normal.borderWidth = tokens.headerUnderline;
   }
-  fui::header(ui.frame, band, props);
+  return band;
+}
+
+freeink::ui::Rect BaseTheme::prepareHeader(const GfxRenderer& renderer, Rect rect, const char* title,
+                                           const char* subtitle, bool backButton,
+                                           freeink::ui::GfxRendererTarget& target, freeink::ui::HeaderProps& props) {
+  return configureHeader(renderer, rect, title, subtitle, backButton, refreshSharedUiThemeTokens(target), props);
+}
+
+// The SDK header's local controls and theme-token preparation need separate stack lifetimes.
+[[gnu::noinline]] static void paintHeader(freeink::ui::Frame<1>& frame, freeink::ui::Rect band,
+                                          const freeink::ui::HeaderProps& props) {
+  freeink::ui::header(frame, band, props);
+}
+
+void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
+                           const bool backButton) const {
+  // Every activity header renders through the FreeInkUI header + battery
+  // indicator components, styled by the active theme's tokens (padding,
+  // centering, underline). Non-interactive frame: no hit rects registered.
+  namespace fui = freeink::ui;
+  const auto spec = uiScaleSpec();
+  fui::GfxRendererFrame<1> ui(renderer, spec.smallFontId, spec.bodyFontId, spec.titleFontId);
+  const auto& tokens = refreshSharedUiThemeTokens(ui.target);
+  ui.target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
+  ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
+  fui::HeaderProps props;
+  const auto band = configureHeader(renderer, rect, title, subtitle, backButton, tokens, props);
+  paintHeader(ui.frame, band, props);
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
@@ -548,27 +586,76 @@ void BaseTheme::fillPopupProgress(const GfxRenderer& renderer, const Rect& layou
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
-void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
-                              const int pageCount, std::string title, const int paddingBottom, const int textYOffset,
-                              const bool fillMargin, const bool isPageBookmarked, const bool pageCountEstimated) {
-  auto metrics = UITheme::getInstance().getMetrics();
+namespace {
+// Native callers sample on demand. The settings preview keeps those operands for band replay.
+struct LiveStatus {
+  template <typename T, typename Read>
+  static T sample(T PreparedStatusPreview::*, Read read) {
+    return read();
+  }
+
+  static bool clock(char (&out)[9], bool twelve) {
+    return halClock.isAvailable() && halClock.formatTime(out, sizeof(out), twelve);
+  }
+
+  static void battery(const GfxRenderer& renderer, Rect rect, bool showPercentage) {
+    GUI.drawBatteryLeft(renderer, rect, showPercentage);
+  }
+};
+
+struct PreviewStatus {
+  PreparedStatusPreview& frame;
+
+  template <typename T, typename Read>
+  T sample(T PreparedStatusPreview::* field, Read read) const {
+    if (!frame.captured) frame.*field = read();
+    return frame.*field;
+  }
+
+  bool clock(char (&out)[9], bool twelve) const {
+    if (!frame.captured) {
+      frame.validClock = halClock.isAvailable() && halClock.formatTime(frame.clock, sizeof(frame.clock), twelve);
+    }
+    if (frame.validClock) memcpy(out, frame.clock, sizeof(out));
+    return frame.validClock;
+  }
+
+  void battery(const GfxRenderer& renderer, Rect rect, bool showPercentage) const {
+    const auto percentage =
+        sample(&PreparedStatusPreview::batteryPercent, [] { return powerManager.getBatteryPercentage(); });
+    const auto icon = BaseTheme::drawBatteryLabelAndOutline(renderer, rect, showPercentage, percentage);
+    const auto style = sample(&PreparedStatusPreview::batteryStyle, [] { return GUI.batteryFillStyle(); });
+    const auto charging = sample(&PreparedStatusPreview::charging, [] { return gpio.isUsbConnected(); });
+    BaseTheme::paintBatteryFill(renderer, icon, percentage, charging, style);
+  }
+};
+
+template <typename Source>
+void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress, int currentPage, int pageCount,
+                 std::string title, int paddingBottom, int textYOffset, bool fillMargin, bool isPageBookmarked,
+                 bool pageCountEstimated) {
+  const auto metrics = source.sample(&PreparedStatusPreview::metrics, [] {
+    const auto& theme = UITheme::getInstance().getMetrics();
+    return PreparedStatusPreview::Metrics{theme.statusBarHorizontalMargin, theme.batteryWidth, theme.batteryHeight};
+  });
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
-  const auto sb = SETTINGS.statusBarSpec();
-  const bool showStatusBarTextLane = sb.textLaneVisible(halClock.isAvailable());
-
-  // Draw Progress Text
+  const auto sb = source.sample(&PreparedStatusPreview::spec, [] { return SETTINGS.statusBarSpec(); });
+  const bool showStatusBarTextLane = sb.textLaneVisible(
+      source.sample(&PreparedStatusPreview::laneClockAvailable, [] { return halClock.isAvailable(); }));
   const auto screenHeight = renderer.getScreenHeight();
-  auto textY = screenHeight - UITheme::getInstance().getStatusBarHeight() - orientedMarginBottom - paddingBottom - 4 +
-               BoardConfig::ACTIVE.statusBarOffsetY;
+  const int statusHeight =
+      source.sample(&PreparedStatusPreview::statusHeight, [] { return UITheme::getInstance().getStatusBarHeight(); });
+  auto textY =
+      screenHeight - statusHeight - orientedMarginBottom - paddingBottom - 4 + BoardConfig::ACTIVE.statusBarOffsetY;
 
   // The side clusters sit in the bottom corners: clear the panel's rounded corners too.
   const int corner = BoardConfig::ACTIVE.bottomCornerRadius != 0 ? BoardConfig::ACTIVE.bottomCornerRadius
                                                                  : BoardConfig::ACTIVE.cornerRadius;
-  const int leftClusterX = metrics.statusBarHorizontalMargin + std::max(orientedMarginLeft, corner) + 1;
+  const int leftClusterX = metrics.horizontalMargin + std::max(orientedMarginLeft, corner) + 1;
   const int rightClusterX =
-      renderer.getScreenWidth() - metrics.statusBarHorizontalMargin - std::max(orientedMarginRight, corner);
+      renderer.getScreenWidth() - metrics.horizontalMargin - std::max(orientedMarginRight, corner);
   int leftClusterWidth = 0;
   int rightClusterWidth = 0;
 
@@ -624,25 +711,24 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   const bool showBatteryPercentage = sb.showBatteryPercent;
 
   if (sb.showBattery) {
-    GUI.drawBatteryLeft(renderer,
-                        Rect{leftClusterX + leftClusterWidth, textY, metrics.batteryWidth, metrics.batteryHeight},
-                        showBatteryPercentage);
+    const Rect rect{leftClusterX + leftClusterWidth, textY, metrics.batteryWidth, metrics.batteryHeight};
+    source.battery(renderer, rect, showBatteryPercentage);
     int batteryWidth = metrics.batteryWidth;
-
     if (showBatteryPercentage) {
-      const uint16_t percentage = powerManager.getBatteryPercentage();
+      const auto percentage =
+          source.sample(&PreparedStatusPreview::layoutPercent, [] { return powerManager.getBatteryPercentage(); });
       // width of icon + spacing + text for layout purposes
-      batteryWidth +=
-          batteryPercentSpacing + renderer.getTextWidth(SMALL_FONT_ID, (std::to_string(percentage) + "%").c_str());
+      batteryWidth += BaseTheme::batteryPercentSpacing +
+                      renderer.getTextWidth(SMALL_FONT_ID, (std::to_string(percentage) + "%").c_str());
     }
 
     leftClusterWidth += batteryWidth;
   }
 
   // Draw Clock (any board whose RTC probe succeeded)
-  if (sb.showsClock() && halClock.isAvailable()) {
+  if (sb.showsClock()) {
     char timeBuf[9];
-    if (halClock.formatTime(timeBuf, sizeof(timeBuf), sb.clock12h)) {
+    if (source.clock(timeBuf, sb.clock12h)) {
       int clockTextWidth = renderer.getTextWidth(SMALL_FONT_ID, timeBuf);
       int clockX = 0;
       // Position to the left or right of the progress text (with a small gap)
@@ -672,7 +758,7 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     // Centered chapter title text
     // Page width minus existing content with 30px padding on each side
     const int rendererableScreenWidth =
-        renderer.getScreenWidth() - (metrics.statusBarHorizontalMargin * 2) - orientedMarginLeft - orientedMarginRight;
+        renderer.getScreenWidth() - (metrics.horizontalMargin * 2) - orientedMarginLeft - orientedMarginRight;
 
     const int titleMarginLeft = leftClusterWidth + 30;
     const int titleMarginRight = rightClusterWidth + 30;
@@ -695,10 +781,37 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     }
 
     renderer.drawText(SMALL_FONT_ID,
-                      titleMarginLeftAdjusted + metrics.statusBarHorizontalMargin + orientedMarginLeft +
+                      titleMarginLeftAdjusted + metrics.horizontalMargin + orientedMarginLeft +
                           (availableTitleSpace - titleWidth) / 2,
                       textY, title.c_str());
   }
+}
+
+}  // namespace
+
+void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
+                              const int pageCount, std::string title, const int paddingBottom, const int textYOffset,
+                              const bool fillMargin, const bool isPageBookmarked, const bool pageCountEstimated) {
+  LiveStatus source;
+  paintStatus(source, renderer, bookProgress, currentPage, pageCount, std::move(title), paddingBottom, textYOffset,
+              fillMargin, isPageBookmarked, pageCountEstimated);
+}
+
+void PreparedStatusPreview::paint(GfxRenderer& renderer) {
+  if (!captured) {
+    hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+    if (SETTINGS.statusBarTitle == CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE)
+      title = tr(STR_EXAMPLE_BOOK);
+    else if (SETTINGS.statusBarTitle == CrossPointSettings::STATUS_BAR_TITLE::CHAPTER_TITLE)
+      title = tr(STR_EXAMPLE_CHAPTER);
+  }
+  paintStatus(PreviewStatus{*this}, renderer, 75, 8, 32, title, hintsHeight, 0, false, false, false);
+  if (!captured) {
+    captionY = renderer.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() - hintsHeight - 40;
+    caption = tr(STR_PREVIEW);
+    captured = true;
+  }
+  renderer.drawCenteredText(UI_10_FONT_ID, captionY, caption);
 }
 
 void BaseTheme::drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) {

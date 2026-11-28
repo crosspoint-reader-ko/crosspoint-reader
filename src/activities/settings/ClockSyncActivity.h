@@ -23,5 +23,5 @@ class ClockSyncActivity final : public SettingsUiActivity {
   const char* headerTitle() const override { return tr(STR_CLOCK_SYNC); }
   const SettingsUiRow* rowAt(int) const override;
   void prepareRows() override;
-  void drawFooter() override;
+  MappedInputManager::Labels footerLabels() const override;
 };

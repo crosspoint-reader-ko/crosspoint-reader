@@ -48,6 +48,7 @@ class RustActivityAdapter {
   uint32_t lastHeld = 0;
   bool lastContact = false;
   bool paintRustScene(const XpUiScene&, bool publish = true);
+  void finishPaintedScene(const XpUiScene&, bool publish);
   void rejectRustScene();
   void publishRustScene(const XpUiScene&);
   void render(RenderLock&&);

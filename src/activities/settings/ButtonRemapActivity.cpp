@@ -89,12 +89,12 @@ const char* ButtonRemapActivity::specialText(uint32_t handle) const {
       return nullptr;
   }
 }
-void ButtonRemapActivity::drawFooter() {
+MappedInputManager::Labels ButtonRemapActivity::footerLabels() const {
   const auto label = [this](uint8_t hardware) {
     for (uint8_t i = 0; i < 4; ++i)
       if (remap.mapping[i] == hardware) return roleName(i);
     return "-";
   };
-  GUI.drawButtonHints(renderer, label(CrossPointSettings::FRONT_HW_BACK), label(CrossPointSettings::FRONT_HW_CONFIRM),
-                      label(CrossPointSettings::FRONT_HW_LEFT), label(CrossPointSettings::FRONT_HW_RIGHT));
+  return {label(CrossPointSettings::FRONT_HW_BACK), label(CrossPointSettings::FRONT_HW_CONFIRM),
+          label(CrossPointSettings::FRONT_HW_LEFT), label(CrossPointSettings::FRONT_HW_RIGHT)};
 }

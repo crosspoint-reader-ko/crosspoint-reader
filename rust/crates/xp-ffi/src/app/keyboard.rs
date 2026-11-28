@@ -136,7 +136,7 @@ unsafe impl Host for NativeHost {
         consume(&unsafe { xp_keyboard_metrics(self.object.as_ptr()) })
     }
     #[inline(never)]
-    fn paint(&self, scene: &Scene<'_>, resources: &mut impl Resources) -> bool {
+    fn paint(&self, scene: &Scene<'_>, title: &[u8], resources: &mut impl Resources) -> bool {
         unsafe extern "C" fn valid<R: Resources>(
             context: *mut c_void,
             handle: u32,
@@ -172,7 +172,15 @@ unsafe impl Host for NativeHost {
             refresh: scene.refresh as u8,
             reserved: 0,
         };
-        unsafe { crate::app::scene::paint(self.app.resources, &wire, &bindings(resources)) != 0 }
+        unsafe {
+            crate::app::scene::simple_screen(
+                self.app.resources,
+                super::scene::SimpleScreen::Keyboard,
+                title.as_ptr(),
+                &wire,
+                &bindings(resources),
+            ) != 0
+        }
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &[u8]) {
         unsafe {

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 
+#include "components/SimpleScreenPresentation.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
@@ -147,7 +148,31 @@ bool BootUiActivity::paintBootViewInto(const XpUiBootView view, const XpUiRefres
         return static_cast<int32_t>(text ? self.renderer.getTextWidth(f, text, static_cast<EpdFontFamily::Style>(s))
                                          : -1);
       }};
-  const bool result = xp_ui_boot_view(&layout, &metrics, &buffer, &scene) && paintRustScene(scene, !deferPublication);
+  bool result = xp_ui_boot_view(&layout, &metrics, &buffer, &scene);
+  if (result) {
+#if FREEINK_DEVICE_X3
+    if (view == XP_UI_BOOT_CRASH && display.getController() == HalDisplay::Controller::UC8253) {
+      bool prepared;
+      {
+        SimpleScreenPresentation frame(renderer, scene, rustResources(), XP_UI_BOOT_HEADER, XP_UI_BOOT_HINTS,
+                                       {&mappedInput, [](const void* owner) {
+                                          return static_cast<const MappedInputManager*>(owner)->mapLabels(tr(STR_BACK),
+                                                                                                          "", "", "");
+                                        }});
+        frame.useSceneChromeClip();
+        prepared = frame.prepareHeader(tr(STR_CRASH_TITLE), nullptr, false);
+        if (prepared) result = frame.paintBuffered();
+      }
+      if (!prepared)
+        result = paintRustScene(scene);
+      else if (result)
+        finishPaintedScene(scene, true);
+    } else
+#endif
+    {
+      result = paintRustScene(scene, !deferPublication);
+    }
+  }
   activeView = nullptr;
   if (!result) {
     viewsValid = false;

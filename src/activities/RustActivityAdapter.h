@@ -56,6 +56,7 @@ class RustActivityAdapter : public Activity {
   bool consumeRejectedInput();
   virtual void cancelRejectedInput(const XpUiInput& input);
   bool paintRustScene(const XpUiScene& scene, bool publish = true);
+  void finishPaintedScene(const XpUiScene& scene, bool publish);
   void publishRustScene(const XpUiScene& scene);
   XpUiInput sampleRustInput() const;
 

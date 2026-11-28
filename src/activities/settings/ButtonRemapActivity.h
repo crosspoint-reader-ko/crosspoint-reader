@@ -22,7 +22,7 @@ class ButtonRemapActivity final : public SettingsUiActivity {
   const SettingsUiRow* rowAt(int) const override;
   uint8_t screenFlags() const override { return remap.error; }
   const char* specialText(uint32_t) const override;
-  void drawFooter() override;
+  MappedInputManager::Labels footerLabels() const override;
   static const char* roleName(uint8_t);
   static const char* hardwareName(uint8_t);
 };

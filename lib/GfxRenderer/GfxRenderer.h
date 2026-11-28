@@ -190,6 +190,10 @@ class GfxRenderer {
   // Borrows the current framebuffer/strip target and Rust font owner for a synchronous paint.
   void pageTarget(XpPageTarget& out, bool includeScanning = true) const;
   bool drawUiScene(const XpUiScene& scene, const XpUiPaint* resources = nullptr) const;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  static constexpr int comparisonBandRows = 17;
+  bool compareUiBands(const XpUiScene& scene, const XpUiPaint* resources) const;
+#endif
   XpUiPaint uiPaint() const;
   // Shared text/resource services follow this target for the whole synchronous call.
   bool drawUiScene(const XpUiScene& scene, const XpGlyphTarget& target, const XpUiPaint* resources) const;

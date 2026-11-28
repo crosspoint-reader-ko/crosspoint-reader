@@ -18,6 +18,7 @@ xp-layout = { path = "../xp-layout" }
 xp-display = { path = "../xp-display", optional = true, default-features = false }
 
 [features]
+simple-band-compare = []
 sd-font-catalog = ["xp-layout/sd-font-catalog", "xp-core/sd-font-catalog", "xp-ui/sd-font-catalog"]
 vector-fonts = ["sd-font-catalog", "xp-core/vector-owner"]
 app-test = ["xp-ui/legacy-reader-oracles", "xp-ui/legacy-keyboard-oracles", "xp-ui/legacy-network-oracles"]

@@ -31,7 +31,7 @@ pub unsafe trait Host {
     fn layout(&self) -> Layout;
     fn with_layouts<R>(&self, consume: impl FnOnce(&Layouts) -> R) -> R;
     fn with_metrics<R>(&self, consume: impl FnOnce(&Metrics) -> R) -> R;
-    fn paint(&self, scene: &Scene<'_>, resources: &mut impl Resources) -> bool;
+    fn paint(&self, scene: &Scene<'_>, title: &[u8], resources: &mut impl Resources) -> bool;
     fn chrome(&self, command: &Command, clip: Rect, title: &[u8]);
     fn key(&self, command: &Command, key: &PaintKey, layout: u8, symbols: bool, mode_abc: bool);
     fn text(&self, command: &Command, clip: Rect, terminated: &[u8]);
@@ -545,7 +545,8 @@ impl<H: Host> Keyboard<H> {
                 text: render.paint_text.as_mut_slice(),
                 keys: &mut render.row_keys,
             };
-            if !self.host.paint(&scene, &mut resources) {
+            let title = resources.title;
+            if !self.host.paint(&scene, title, &mut resources) {
                 self.host.error("Invalid scene in %s", 0);
                 self.reject();
                 return false;
