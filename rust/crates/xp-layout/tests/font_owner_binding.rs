@@ -56,12 +56,13 @@ fn resident_turn_defers_each_cache_release_until_detach() {
         let owner = storage.as_mut_ptr();
         unsafe {
             xp_font_registry_init(owner, &generation, ptr::null_mut());
-            let pin = font_runtime::PresentationFonts::acquire(owner).unwrap();
+            let lease = font_runtime::FontReadLease::acquire(owner).unwrap();
             assert!(font_runtime::PresentationFonts::acquire(owner).is_none());
             HEAP_SAMPLES.set(0);
             assert_eq!(font_runtime::release(owner, operation), 0);
             assert_eq!(HEAP_SAMPLES.get(), 0);
             assert_eq!(generation.load(Ordering::Relaxed), 1);
+            let pin = lease.into_presentation();
             assert_eq!(pin.pending(), 1 << operation);
             drop(pin);
             // The three pressure sinks sample heap before and after the actual eviction.

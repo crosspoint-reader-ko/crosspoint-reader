@@ -1,4 +1,4 @@
-//! Frame-local X3 text placements. Re-resolve each glyph against the live font registry.
+//! X3 placements. An admitted text turn retains resolved bitmap spans under its font pin.
 use super::*;
 use crate::{
     app::{abi, resources::Buffer},
@@ -24,6 +24,21 @@ const NONE: u16 = u16::MAX;
 const CAPACITY: usize = 1024;
 const _: () = assert!(core::mem::size_of::<Entry>() == 12);
 
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct FrozenGlyph {
+    bits: *const u8,
+    left: i16,
+    top: i16,
+    width: u8,
+    height: u8,
+    link: u16,
+}
+const TWO_BIT: u16 = 1 << 15;
+const LAST: u16 = TWO_BIT - 1;
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<FrozenGlyph>() == 12);
+
 const FONT_SLOTS: usize = 8;
 const RECORD_BYTES: usize = CAPACITY * core::mem::size_of::<Entry>();
 const INDEX_OFFSET: usize = RECORD_BYTES + FONT_SLOTS * core::mem::size_of::<i32>();
@@ -39,6 +54,7 @@ struct Index {
     fonts: usize,
     count: usize,
     valid: Cell<bool>,
+    frozen: bool,
     captured: u32,
     body_bottom: i32,
 }
@@ -56,6 +72,7 @@ impl GrayPlan {
                     fonts: 0,
                     count: 0,
                     valid: Cell::new(false),
+                    frozen: false,
                     captured: 0,
                     body_bottom: 0,
                 });
@@ -73,6 +90,13 @@ impl GrayPlan {
     }
     pub(crate) fn valid(&self) -> bool {
         self.index().valid.get()
+    }
+    pub(crate) fn freeze_bitmaps(&mut self) {
+        self.index_mut().frozen = true;
+    }
+    pub(crate) unsafe fn current(&self, owner: *const Owner) -> bool {
+        self.valid()
+            && (*(*owner).registry.generation).load(Ordering::Acquire) == self.index().captured
     }
     pub(crate) fn body_bottom(&self) -> i32 {
         self.index().body_bottom
@@ -95,10 +119,10 @@ impl GrayPlan {
         if glyph.width == 0 || glyph.height == 0 {
             return;
         }
-        if paint.source.resolve(p.glyph).is_none() {
+        let Some(bits) = paint.source.resolve(p.glyph) else {
             self.index().valid.set(false);
             return;
-        }
+        };
         let (Ok(x), Ok(y)) = (i16::try_from(paint.x + p.x), i16::try_from(paint.y + p.y)) else {
             self.index().valid.set(false);
             return;
@@ -119,6 +143,45 @@ impl GrayPlan {
         let start = start.clamp(0, 528);
         let end = end.clamp(0, 528);
         if start >= end {
+            return;
+        }
+        if self.index().frozen {
+            let (Ok(left), Ok(top)) = (left.try_into(), top.try_into()) else {
+                self.invalidate();
+                return;
+            };
+            let format = if (*paint.source.font).is2_bit {
+                TWO_BIT
+            } else {
+                0
+            };
+            let record = FrozenGlyph {
+                bits: bits.data,
+                left,
+                top,
+                width: glyph.width,
+                height: glyph.height,
+                link: format | LAST,
+            };
+            let records = self.storage.as_ptr().cast::<FrozenGlyph>();
+            for strip in start / 80..(end + 79) / 80 {
+                let n = self.index().count;
+                if n >= RECORD_BYTES / core::mem::size_of::<FrozenGlyph>() {
+                    self.invalidate();
+                    return;
+                }
+                let i = strip as usize;
+                let prev = self.index().tails[i];
+                records.add(n).write(record);
+                if prev == NONE {
+                    self.index_mut().heads[i] = n as u16;
+                } else {
+                    let link = &mut (*records.add(usize::from(prev))).link;
+                    *link = (*link & TWO_BIT) | n as u16;
+                }
+                self.index_mut().tails[i] = n as u16;
+                self.index_mut().count += 1;
+            }
             return;
         }
         let fonts = self.storage.as_ptr().add(RECORD_BYTES).cast::<i32>();
@@ -186,6 +249,29 @@ impl GrayPlan {
         }
         let bytes = slice::from_raw_parts_mut(t.buffer, t.buffer_len as usize);
         let mut surface = Surface::from_validated(t, bytes);
+        if self.index().frozen {
+            let mut index = self.index().heads[(t.origin_y / 80) as usize];
+            while index != NONE && index != LAST {
+                let g = *self
+                    .storage
+                    .as_ptr()
+                    .cast::<FrozenGlyph>()
+                    .add(usize::from(index));
+                let two = g.link & TWO_BIT != 0;
+                let len = (usize::from(g.width) * usize::from(g.height) * if two { 2 } else { 1 })
+                    .div_ceil(8);
+                surface.draw_bitmap_at(
+                    slice::from_raw_parts(g.bits, len),
+                    g.left,
+                    g.top,
+                    g.width,
+                    g.height,
+                    two,
+                );
+                index = g.link & LAST;
+            }
+            return true;
+        }
         let mut source: BitmapSource = core::mem::zeroed();
         let mut selected = None;
         let mut index = self.index().heads[(t.origin_y / 80) as usize];

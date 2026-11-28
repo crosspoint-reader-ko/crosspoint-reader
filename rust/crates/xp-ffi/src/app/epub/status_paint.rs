@@ -33,7 +33,7 @@ pub(crate) unsafe fn paint_target(
     v: &XpEpubStatus,
     target: &mut Target,
     has_cache: bool,
-) {
+) -> bool {
     // The shared page snapshot omits scan state; native status primitives use it.
     target.glyphs.scanning = if has_cache {
         crate::font_runtime::scanning(target.fonts)
@@ -116,30 +116,30 @@ pub(crate) unsafe fn paint_target(
             }
         });
     }
-    title(&run, f, &layout, v.title, v.y_offset);
+    title(&run, f, &layout, v.title, v.y_offset)
 }
-unsafe fn title(run: &Run<'_>, f: &Facts, layout: &Layout, text: Text, y_offset: i32) {
+unsafe fn title(run: &Run<'_>, f: &Facts, layout: &Layout, text: Text, y_offset: i32) -> bool {
     let text = text.bytes().unwrap_or_default();
     let text = &text[..text.iter().position(|&b| b == 0).unwrap_or(text.len())];
     if text.is_empty() {
-        return;
+        return true;
     }
     let mut scratch: SmallZ = SmallZ::new();
     let Some(capacity) = text.len().checked_add(if text.len() > 15 { 3 } else { 0 }) else {
-        return;
+        return false;
     };
     if scratch
         .try_reserve(capacity)
         .and_then(|_| scratch.write_joined(&[text]))
         .is_err()
     {
-        return;
+        return false;
     }
     let mut width = run.width(f.font, scratch.as_z());
     let (margin, available) = layout.title_space(f, width);
     if width > available {
         let Some(capacity) = text.len().checked_add(3) else {
-            return;
+            return false;
         };
         if scratch
             .try_reserve(if available > 0 { capacity } else { 0 })
@@ -150,7 +150,7 @@ unsafe fn title(run: &Run<'_>, f: &Facts, layout: &Layout, text: Text, y_offset:
             })
             .is_err()
         {
-            return;
+            return false;
         }
         width = run.width(f.font, scratch.as_z());
     }
@@ -160,6 +160,7 @@ unsafe fn title(run: &Run<'_>, f: &Facts, layout: &Layout, text: Text, y_offset:
         layout.text_y - y_offset,
         scratch.as_z(),
     );
+    true
 }
 fn battery(s: &mut Surface<'_>, f: &Facts, x: i32, y: i32) {
     let (w, h) = (f.battery_width, f.battery_height);
@@ -218,6 +219,13 @@ fn battery(s: &mut Surface<'_>, f: &Facts, x: i32, y: i32) {
 pub unsafe extern "C" fn xp_app_test_reader_status(
     facts: *const Facts,
     value: *const XpEpubStatus,
-) {
-    paint(&*facts, &*value);
+) -> u8 {
+    let mut target = MaybeUninit::uninit();
+    let has_cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    u8::from(paint_target(
+        &*facts,
+        &*value,
+        &mut target.assume_init(),
+        has_cache,
+    ))
 }

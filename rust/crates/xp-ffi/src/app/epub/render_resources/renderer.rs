@@ -7,9 +7,15 @@ use xp_ui::reader::render::{self, Buffer, Command, Plane, Query, Renderer};
 
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 mod bands;
+#[cfg(feature = "display-uc8253")]
+pub(crate) type StatusPainter<'a> =
+    dyn Fn(Option<&mut crate::page_render::direct::Target>) -> bool + 'a;
+
 pub(crate) trait Context {
     #[cfg(feature = "display-uc8253")]
-    fn status_target(&self, _target: &mut crate::page_render::direct::Target) {}
+    fn with_status_painter(&self, use_status: impl FnOnce(&StatusPainter<'_>)) {
+        use_status(&|_| true)
+    }
     fn now(&self) -> u32;
     fn has_images(&self) -> bool;
     #[cfg(feature = "display-uc8253")]
@@ -120,7 +126,7 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
 #[cfg(feature = "display-uc8253")]
 impl<P: physical::Physical, C: Context> Call<'_, P, C> {
     #[inline(never)]
-    fn prepare_gray(&self) {
+    fn prepare_gray(&self, frozen: bool) {
         use crate::page_render::gray::{self, GrayPlan, PLAN_BYTES};
         // Leave room for strip scratch and normal reader allocations.
         let required = PLAN_BYTES as u32 + 7920;
@@ -132,6 +138,9 @@ impl<P: physical::Physical, C: Context> Call<'_, P, C> {
         let Some(mut plan) = GrayPlan::new(self.resources) else {
             return;
         };
+        if frozen {
+            plan.freeze_bitmaps();
+        }
         let page = self.frame.owner.frame.page.get();
         unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
         if plan.valid() {
@@ -374,7 +383,7 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                 {
                     op.kind = physical::Kind::GrayBase as u8;
                     let result = physical.operation(&op);
-                    self.prepare_gray();
+                    self.prepare_gray(false);
                     return result;
                 }
                 physical::Kind::GrayBase

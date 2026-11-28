@@ -25,11 +25,16 @@ struct Status {
 }
 impl Status {
     fn capture<P: physical::Physical, C: Context>(
-        call: &Call<'_, P, C>,
+        turn: &TextTurn<'_, '_, P, C>,
         scratch: *mut u8,
-        attach: impl FnOnce() -> bool,
-    ) -> Option<Self> {
+        paint_status: &StatusPainter<'_>,
+    ) -> Option<()> {
+        let call = turn.call;
         let mut target = unsafe { gray::snapshot()? };
+        let owner = target.fonts;
+        if owner != unsafe { call.resources.font_owner.get() }.cast() {
+            return None;
+        }
         let t = &mut target.glyphs;
         let orientation = t.orientation;
         let (width, height) = if orientation & 1 == 0 {
@@ -59,10 +64,6 @@ impl Status {
             return None;
         }
         let mask = Allocation::allocate(call.resources, abi::MEMORY_DEFAULT, bytes.max(1))?;
-        // Source installation can refuse. Sample visible status only after it succeeds.
-        if !attach() {
-            return None;
-        }
         unsafe {
             mask.as_ptr().write_bytes(255, bytes);
             scratch.write_bytes(255, logical_bytes);
@@ -76,9 +77,28 @@ impl Status {
         t.rows = rows as i32;
         t.orientation = 3;
         t.strip = 1;
-        call.replay.context.status_target(&mut target);
+        let status = Self {
+            mask,
+            left,
+            stride,
+            first,
+            end,
+        };
+        if !paint_status(Some(&mut target)) {
+            return None;
+        }
+        let stamp =
+            unsafe { (*(*owner).registry.generation).load(core::sync::atomic::Ordering::Acquire) };
         let logical = unsafe { slice::from_raw_parts(scratch, logical_bytes) };
-        let native = unsafe { slice::from_raw_parts_mut(mask.as_ptr(), bytes) };
+        status.pack(logical, orientation, logical_stride, top);
+        turn.status.replace(Some(status));
+        turn.attach(scratch, stamp).then_some(())
+    }
+
+    fn pack(&self, logical: &[u8], orientation: u8, logical_stride: usize, top: usize) {
+        let native = unsafe {
+            slice::from_raw_parts_mut(self.mask.as_ptr(), self.stride * (self.end - self.first))
+        };
         for (index, &byte) in logical.iter().enumerate() {
             if byte == 255 {
                 continue;
@@ -95,16 +115,9 @@ impl Status {
                     2 => (WIDTH - 1 - y, x),
                     _ => (x, y),
                 };
-                native[(py - first) * stride + px / 8 - left] &= !(0x80 >> (px & 7));
+                native[(py - self.first) * self.stride + px / 8 - self.left] &= !(0x80 >> (px & 7));
             }
         }
-        Some(Self {
-            mask,
-            left,
-            stride,
-            first,
-            end,
-        })
     }
     fn overlay(&self, band: &mut [u8], y: usize, rows: usize) {
         for row in self.first.max(y)..self.end.min(y + rows) {
@@ -166,59 +179,75 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
     rows: u16,
 ) -> u32 {
     let turn = &*ctx.cast::<TextTurn<'_, '_, P, C>>();
-    let p = turn.call.replay.physical;
-    let mode = p.query(physical::Query::Mode);
-    p.operation(&physical::Op::new(physical::Kind::Mode));
-    let mut begin = physical::Op::new(physical::Kind::StripBegin);
-    begin.y = y;
-    begin.rows = rows;
-    begin.buffer = scratch;
-    p.operation(&begin);
-    let length = usize::from(rows) * STRIDE;
-    scratch.write_bytes(255, length);
-    let ok = turn
-        .call
-        .gray
-        .borrow_mut()
-        .as_mut()
-        .is_some_and(|plan| plan.replay());
-    if !ok {
+    let y0 = usize::from(y);
+    let count = usize::from(rows);
+    if turn.mirrored.get() != 0 && !turn.raster(scratch, y, rows) {
         source_lost();
     }
-    let band = slice::from_raw_parts_mut(scratch, length);
-    let y = usize::from(y);
-    let rows = usize::from(rows);
-    turn.status
-        .borrow()
-        .as_ref()
-        .unwrap()
-        .overlay(band, y, rows);
-    if HEIGHT - y - rows == turn.mirrored.get() {
-        ptr::copy_nonoverlapping(band.as_ptr(), turn.mirror.get().add(y * STRIDE), band.len());
-        turn.mirrored.set(HEIGHT - y);
+    if HEIGHT - y0 - count == turn.mirrored.get() {
+        ptr::copy_nonoverlapping(scratch, turn.mirror.get().add(y0 * STRIDE), count * STRIDE);
+        turn.mirrored.set(HEIGHT - y0);
     }
-    p.operation(&physical::Op::new(physical::Kind::StripEnd));
-    let mut restore = physical::Op::new(physical::Kind::Mode);
-    restore.mode = mode as u8;
-    p.operation(&restore);
     0
 }
 
 impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
-    fn attach(&self, scratch: *mut u8) -> bool {
+    unsafe fn raster(&self, scratch: *mut u8, y: u16, rows: u16) -> bool {
+        let p = self.call.replay.physical;
+        let mode = p.query(physical::Query::Mode);
+        p.operation(&physical::Op::new(physical::Kind::Mode));
+        let mut begin = physical::Op::new(physical::Kind::StripBegin);
+        begin.y = y;
+        begin.rows = rows;
+        begin.buffer = scratch;
+        p.operation(&begin);
+        let length = usize::from(rows) * STRIDE;
+        scratch.write_bytes(255, length);
+        let ok = self
+            .call
+            .gray
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|plan| plan.replay());
+        let band = slice::from_raw_parts_mut(scratch, length);
+        let y = usize::from(y);
+        let rows = usize::from(rows);
+        if ok {
+            self.status
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .overlay(band, y, rows);
+        }
+        p.operation(&physical::Op::new(physical::Kind::StripEnd));
+        let mut restore = physical::Op::new(physical::Kind::Mode);
+        restore.mode = mode as u8;
+        p.operation(&restore);
+        ok
+    }
+    fn attach(&self, scratch: *mut u8, stamp: u32) -> bool {
         let call = self.call;
-        let Some(fonts) = (unsafe {
-            crate::font_runtime::PresentationFonts::acquire(call.resources.font_owner.get().cast())
-        }) else {
+        let owner =
+            unsafe { call.resources.font_owner.get() }.cast::<crate::font_registry::Owner>();
+        let Some(lease) = (unsafe { crate::font_runtime::FontReadLease::acquire(owner) }) else {
             return false;
         };
-        call.prepare_gray();
+        if unsafe { (*(*owner).registry.generation).load(core::sync::atomic::Ordering::Acquire) }
+            != stamp
+        {
+            return false;
+        }
+        call.prepare_gray(true);
         if !call
             .gray
             .borrow()
             .as_ref()
             .is_some_and(|plan| plan.body_bottom() <= call.frame.owner.frame.page.get().status_top)
         {
+            return false;
+        }
+        // Keep the first pixel band ready before any command can reach the panel.
+        if !unsafe { self.raster(scratch, 480, 48) } {
             return false;
         }
         let source = self.source.get().cast::<DisplaySource>();
@@ -236,7 +265,17 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
         if !call.replay.physical.source(source) {
             return false;
         }
-        self.fonts.replace(Some(fonts));
+        let pin = lease.into_presentation();
+        if !call
+            .gray
+            .borrow()
+            .as_ref()
+            .is_some_and(|plan| unsafe { plan.current(owner) })
+        {
+            call.replay.physical.source(ptr::null_mut());
+            return false;
+        }
+        self.fonts.replace(Some(pin));
         self.installed.set(true);
         true
     }
@@ -247,26 +286,35 @@ impl<P: physical::Physical, C: Context> Renderer for TextTurn<'_, '_, P, C> {
         self.call.query(q)
     }
     #[inline(never)]
-    fn prepare_resident(&self) -> bool {
+    fn prepare_resident(&self) -> render::Prepared {
         let call = self.call;
         let (mirror, len) = call.replay.physical.framebuffer();
-        if len != STRIDE * HEIGHT
-            || mirror.is_null()
-            || !call
+        if len != STRIDE * HEIGHT || mirror.is_null() {
+            return render::Prepared::Ordinary;
+        }
+        self.mirror.set(mirror);
+        // The borrowed title and device status must be resolved before speculative allocations.
+        call.replay.context.with_status_painter(|paint_status| {
+            if call
                 .frame
                 .allocate(call.resources, PlaneBuffer::Scratch, BYTES)
-        {
-            return false;
+                && Status::capture(self, call.frame.buffer(PlaneBuffer::Scratch), paint_status)
+                    .is_some()
+            {
+                return;
+            }
+            self.status.take();
+            call.gray.take();
+            call.frame.owner.frame.scratch.release();
+            call.execute(Command::Highlights);
+            call.execute(Command::Page);
+            paint_status(None);
+        });
+        if self.installed.get() {
+            render::Prepared::Resident
+        } else {
+            render::Prepared::Buffered
         }
-        let scratch = call.frame.buffer(PlaneBuffer::Scratch);
-        if let Some(status) = Status::capture(call, scratch, || self.attach(scratch)) {
-            self.status.replace(Some(status));
-            self.mirror.set(mirror);
-            return true;
-        }
-        call.gray.take();
-        call.frame.owner.frame.scratch.release();
-        false
     }
     fn execute(&self, cmd: Command) -> u32 {
         if matches!(cmd, Command::Status)
@@ -277,7 +325,9 @@ impl<P: physical::Physical, C: Context> Renderer for TextTurn<'_, '_, P, C> {
                 target.glyphs.buffer = core::ptr::NonNull::<u8>::dangling().as_ptr();
                 target.glyphs.buffer_len = 0;
                 target.glyphs.rows = 0;
-                self.call.replay.context.status_target(&mut target);
+                self.call.replay.context.with_status_painter(|paint| {
+                    paint(Some(&mut target));
+                });
                 return 0;
             }
         }

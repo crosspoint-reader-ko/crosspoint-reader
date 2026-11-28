@@ -23,7 +23,7 @@
 extern "C" size_t xp_test_live_allocations();
 extern "C" size_t xp_test_allocation_attempts();
 extern "C" void xp_test_fail_allocation_after(size_t);
-extern "C" void xp_app_test_reader_status(const XpEpubStatusFacts*, const XpEpubStatus*);
+extern "C" uint8_t xp_app_test_reader_status(const XpEpubStatusFacts*, const XpEpubStatus*);
 static const XpGlyphTarget* bandOverride;
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   target->pageTarget(*out, false);
@@ -259,11 +259,11 @@ int main(int argc, char** argv) {
   auto untouched = rust.display.pixels;
   auto live = xp_test_live_allocations();
   xp_test_fail_allocation_after(0);
-  xp_app_test_reader_status(&facts, &value);
+  assert(!xp_app_test_reader_status(&facts, &value));
   assert(xp_test_allocation_attempts() == 1 && xp_test_live_allocations() == live);
   assert(rust.display.pixels == untouched);
   xp_test_fail_allocation_after(SIZE_MAX);
-  xp_app_test_reader_status(&facts, &value);
+  assert(xp_app_test_reader_status(&facts, &value));
   assert(rust.display.pixels != untouched);
   std::cout << test << " cases, " << comparisons << " exact framebuffer comparisons\n";
 }

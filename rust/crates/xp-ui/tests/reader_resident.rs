@@ -18,8 +18,12 @@ struct NoGray {
     events: RefCell<Vec<Event>>,
 }
 impl Renderer for NoGray {
-    fn prepare_resident(&self) -> bool {
-        self.admitted
+    fn prepare_resident(&self) -> render::Prepared {
+        if self.admitted {
+            render::Prepared::Resident
+        } else {
+            render::Prepared::Ordinary
+        }
     }
     fn query(&self, query: Query) -> u32 {
         match query {

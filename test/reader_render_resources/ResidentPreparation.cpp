@@ -23,10 +23,13 @@ const void* fontAddress = &fonts;
 uint32_t generation = 0;
 std::vector<size_t> requests;
 unsigned rejectAt, allocations, refusals, installs, accepted;
+size_t framesAtInstall;
+unsigned detaches, reusedSamples;
 unsigned scanSamples, visibleSamples, clocks, batteries, notes;
 unsigned plane, row, rows;
 uint8_t* band;
-bool scanning, rejectedSource;
+bool scanning, rejectedSource, changedBeforePin;
+std::array<uint8_t, 4> statusBytes;
 std::map<uint8_t*, size_t> live;
 uint8_t* allocate(uint8_t domain, size_t bytes) {
   assert(domain == XP_APP_MEMORY_DEFAULT);
@@ -102,16 +105,31 @@ uint32_t operation(void*, const XpEpubPhysicalOp* op) {
   }
   return 1;
 }
-void command(void*, uint8_t cmd, uint32_t) {
+void command(void*, uint8_t cmd, uint32_t reuse) {
   if (cmd != XP_UI_READER_RENDER_STATUS) return;
+  if (reuse == 1) {
+    ++reusedSamples;
+    std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
+    return;
+  }
+  if (reuse == 2) {
+    if (!scanning) ++generation;  // A footer font lookup may change the generation.
+    return;
+  }
   if (scanning) {
     ++scanSamples;
   } else {
     ++visibleSamples;
   }
-  uint8_t status[] = {static_cast<uint8_t>(10 + ++clocks), static_cast<uint8_t>(90 - ++batteries),
-                      static_cast<uint8_t>(++notes % 3)};
-  if (!scanning) std::copy(std::begin(status), std::end(status), frame.begin());
+  statusBytes = {static_cast<uint8_t>(10 + ++clocks), static_cast<uint8_t>(90 - ++batteries),
+                 static_cast<uint8_t>(++notes % 3), 0};
+  // This title fits in the fixture heap until either resident buffer is reserved.
+  size_t available = 4096;
+  for (const auto& block : live) available -= std::min(available, block.second);
+  if (available >= 4000) statusBytes.back() = 0x4b;
+  if (!scanning) {
+    std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
+  }
 }
 uint32_t fact(void*, uint8_t kind) {
   if (kind == XP_UI_READER_RENDER_TEXT_AA) return 1;
@@ -136,6 +154,11 @@ ResourceCallbacks callbacks{nullptr,
                                   return 0;
                                 }
                                 ++accepted;
+                                framesAtInstall = capture->trace.size();
+                                if (changedBeforePin) ++generation;
+                              } else {
+                                ++detaches;
+                                if (changedBeforePin) assert(capture->trace.size() == framesAtInstall);
                               }
                               return 1;
                             },
@@ -184,6 +207,7 @@ int main() {
     rejectedSource = source;
     allocations = refusals = installs = accepted = scanSamples = visibleSamples = clocks = batteries = notes = plane =
         row = rows = 0;
+    detaches = reusedSamples = 0;
     PanelCapture panel;
     capture = &panel;
     band = nullptr;
@@ -201,6 +225,7 @@ int main() {
     fflush(stdout);
     // Prewarm samples once. Only one subsequent status may supply visible pixels.
     assert(scanSamples == 1 && visibleSamples == 1 && clocks == 2 && batteries == 2 && notes == 2);
+    assert(statusBytes.back() == 0x4b);
     return panel.trace;
   };
   const auto golden = run(false, 0, false);
@@ -213,5 +238,7 @@ int main() {
   auto result = run(true, 0, true);
   assert(refusals == 1 && installs == 1 && !accepted && result == golden);
   run(true, 0, false);
-  assert(!refusals && accepted == 1);
+  assert(!refusals && accepted == 1 && detaches == 1 && reusedSamples == 0);
+  changedBeforePin = true;
+  assert(run(true, 0, false) == golden && accepted == 1 && detaches == 1 && reusedSamples == 1);
 }

@@ -86,8 +86,12 @@ impl Callbacks {
 }
 impl renderer::Context for Callbacks {
     #[cfg(feature = "display-uc8253")]
-    fn status_target(&self, _: &mut crate::page_render::direct::Target) {
+    fn with_status_painter(&self, use_status: impl FnOnce(&renderer::StatusPainter<'_>)) {
         self.command(Kind::Status, 0);
+        use_status(&|target| {
+            self.command(Kind::Status, if target.is_some() { 2 } else { 1 });
+            true
+        });
     }
 
     fn now(&self) -> u32 {

@@ -197,6 +197,37 @@ impl<'a> Surface<'a> {
             dy_y: yy - y,
         }
     }
+    /// Draw a normal unscaled bitmap whose bearings were applied during placement.
+    pub fn draw_bitmap_at(
+        &mut self,
+        bytes: &[u8],
+        x: i16,
+        y: i16,
+        width: u8,
+        height: u8,
+        two_bit: bool,
+    ) {
+        let len =
+            (usize::from(width) * usize::from(height) * if two_bit { 2 } else { 1 }).div_ceil(8);
+        if bytes.len() < len {
+            return;
+        }
+        self.bitmap(
+            bytes,
+            i32::from(width),
+            i32::from(height),
+            Frame {
+                x: i32::from(x),
+                y: i32::from(y),
+                dx_x: 1,
+                dx_y: 0,
+                dy_x: 0,
+                dy_y: 1,
+            },
+            two_bit,
+            true,
+        );
+    }
     fn bitmap(
         &mut self,
         bitmap: &[u8],

@@ -338,6 +338,16 @@ mod presentation {
     }
 
     pub(crate) struct PresentationFonts(*const Owner);
+    pub(crate) struct FontReadLease(PresentationFonts);
+    impl FontReadLease {
+        pub(crate) unsafe fn acquire(owner: *const Owner) -> Option<Self> {
+            PresentationFonts::acquire(owner).map(Self)
+        }
+        // Both scopes exclude the same writers. Moving the guard preserves queued releases.
+        pub(crate) fn into_presentation(self) -> PresentationFonts {
+            self.0
+        }
+    }
     impl PresentationFonts {
         // The render lock owns the face registrations. Reserve the backing caches
         // before validating their glyphs, excluding even an in-progress eviction.
@@ -393,7 +403,7 @@ mod presentation {
     }
 }
 #[cfg(any(test, feature = "display-uc8253"))]
-pub(crate) use presentation::PresentationFonts;
+pub(crate) use presentation::{FontReadLease, PresentationFonts};
 
 /// # Safety
 /// Owner and its registered faces remain live. Cache mutations outside a

@@ -32,12 +32,24 @@ impl Context for RenderContext<'_, '_> {
         !self.page.has_images()
     }
     #[cfg(feature = "display-uc8253")]
-    fn status_target(&self, target: &mut crate::page_render::direct::Target) {
+    #[inline(never)]
+    fn with_status_painter(&self, use_status: impl FnOnce(&renderer::StatusPainter<'_>)) {
+        let mut use_status = Some(use_status);
         self.access
             .owner
-            .with_status(self.access, &mut |facts, value| unsafe {
-                super::status_paint::paint_target(facts, value, target, true)
+            .with_status(self.access, &mut |facts, value| {
+                use_status.take().expect("one visible status sample")(&|target| unsafe {
+                    if let Some(target) = target {
+                        super::status_paint::paint_target(facts, value, target, true)
+                    } else {
+                        super::status_paint::paint(facts, value);
+                        true
+                    }
+                });
             });
+        if let Some(use_status) = use_status {
+            use_status(&|_| true);
+        }
     }
     fn images_need_decode(&self) -> bool {
         self.page.info(self.access.owner.leaves).images_need_decode != 0

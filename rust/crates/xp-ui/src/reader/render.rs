@@ -110,9 +110,15 @@ pub struct Services {
     pub read: Option<unsafe extern "C" fn(*mut c_void, u8) -> u32>,
     pub execute: Option<unsafe extern "C" fn(*mut c_void, *const Op) -> u32>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Prepared {
+    Ordinary,
+    Buffered,
+    Resident,
+}
 pub trait Renderer {
-    fn prepare_resident(&self) -> bool {
-        false
+    fn prepare_resident(&self) -> Prepared {
+        Prepared::Ordinary
     }
     fn query(&self, query: Query) -> u32;
     fn execute(&self, command: Command) -> u32;
@@ -350,7 +356,12 @@ impl Engine<'_> {
             self.command(Command::Display(Refresh::Fast));
             self.command(Command::Clear(255));
         }
-        let mut active = RESIDENT && self.renderer.prepare_resident();
+        let prepared = if RESIDENT {
+            self.renderer.prepare_resident()
+        } else {
+            Prepared::Ordinary
+        };
+        let mut active = prepared == Prepared::Resident;
         if strip_enabled {
             if self.query(Query::StripBoard) != 0 && self.query(Query::Elements) <= 512 {
                 let scratch_bytes = self.query(Query::WidthBytes).wrapping_mul(80);
@@ -371,11 +382,13 @@ impl Engine<'_> {
                 self.command(Command::ReleaseStrips);
             }
         }
-        if !active || images {
-            self.command(Command::Highlights);
-            self.command(Command::Page);
+        if prepared == Prepared::Ordinary {
+            if !active || images {
+                self.command(Command::Highlights);
+                self.command(Command::Page);
+            }
+            self.command(Command::Status);
         }
-        self.command(Command::Status);
         self.mark();
         if absolute {
             if self.command(Command::AbsoluteBase(if clean {
