@@ -17,6 +17,8 @@ renderer_text = replace_once(renderer.read_text(),
     '  uint8_t* getFrameBuffer() { return framePixels; }\n'
     '  size_t getBufferSize() const { return frameStride * 800; }\n'
     '  uint16_t physicalWidthOverride = 0;\n'
+    '  bool asyncRefresh = false;\n'
+    '  bool supportsAsyncRefresh() const { return asyncRefresh; }\n'
     '  struct FrameFonts { FontCacheManager* cache; const void* raw() const { return cache; } };\n'
     '  FrameFonts getFontMap() const { return {getFontCacheManager()}; }')
 renderer_text = replace_once(renderer_text, 'return frameStride * 8;',

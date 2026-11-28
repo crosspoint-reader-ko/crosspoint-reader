@@ -73,6 +73,10 @@ ResourceCallbacks callbacks(Content& context) {
 }
 
 void testPageFrame(const XpEpubPageView& page, GfxRenderer& renderer) {
+  assert(physicalRenderQuery(renderer, XP_EPUB_RENDER_ASYNC_REFRESH) == 0);
+  renderer.asyncRefresh = true;
+  assert(physicalRenderQuery(renderer, XP_EPUB_RENDER_ASYNC_REFRESH) == 1);
+  renderer.asyncRefresh = false;
   renderer.physicalWidthOverride = 758;
   assert(physicalRenderQuery(renderer, XP_EPUB_RENDER_WIDTH) == 758);
   renderer.physicalWidthOverride = 0;
