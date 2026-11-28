@@ -569,9 +569,11 @@ def build(build_dir, arduinojson, archive, rust_owner=False, rust_export=False):
     frozen = build_dir / 'native'
     frozen_manifest = prepare(frozen)
     sdk = ROOT / 'freeink-sdk'
-    assert subprocess.check_output(['git', '-C', str(sdk), 'rev-parse', 'HEAD'], text=True).strip() == SDK
+    sdk_head = subprocess.check_output(['git', '-C', str(sdk), 'rev-parse', 'HEAD'], text=True).strip()
+    gitlink = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD:freeink-sdk'], text=True).strip()
+    assert sdk_head == gitlink, f'SDK checkout {sdk_head} differs from reader pin {gitlink}'
     manifest = dict(head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-                    sdk=SDK, sources=collect_sources(arduinojson), extraction=[], native_oracle=frozen_manifest)
+                    sdk=sdk_head, storage_reference=SDK, sources=collect_sources(arduinojson), extraction=[], native_oracle=frozen_manifest)
     cpp = sdk / 'libs/hardware/SDCardManager/src/SDCardManager.cpp'
     header = sdk / 'libs/hardware/SDCardManager/include/SDCardManager.h'
     extractions = [

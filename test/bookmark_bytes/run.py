@@ -147,14 +147,16 @@ def main():
     frozen = args.build / 'oracle-fixture'
     frozen_manifest = prepare(frozen)
     sdk = ROOT/'freeink-sdk'
-    assert subprocess.check_output(['git', '-C', str(sdk), 'rev-parse', 'HEAD'], text=True).strip() == SDK
+    sdk_head = subprocess.check_output(['git', '-C', str(sdk), 'rev-parse', 'HEAD'], text=True).strip()
+    gitlink = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD:freeink-sdk'], text=True).strip()
+    assert sdk_head == gitlink, f'SDK checkout {sdk_head} differs from reader pin {gitlink}'
     sources = [ROOT/'src/util/BookmarkFile.cpp', ROOT/'src/util/BookmarkFile.h',
                ROOT/'src/util/BookmarkUtil.cpp', ROOT/'src/util/BookmarkUtil.h', ROOT/'src/BookmarkEntry.h',
                ROOT/'lib/Serialization/PersistableStore.cpp', ROOT/'lib/Serialization/PersistableStore.h',
                ROOT/'rust/crates/xp-ffi/src/settings.rs',
                ROOT/'lib/hal/HalStorage.cpp', ROOT/'platformio.ini', ROOT/'rust/Cargo.lock']
     manifest = dict(head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-                    sdk=SDK, sources={str(p.relative_to(ROOT)):sha((p if p.exists() else HERE/'native_oracle'/(str(p.relative_to(ROOT))+'.txt')).read_bytes()) for p in sources}, native_oracle=frozen_manifest,
+                    sdk=sdk_head, storage_reference=SDK, sources={str(p.relative_to(ROOT)):sha((p if p.exists() else HERE/'native_oracle'/(str(p.relative_to(ROOT))+'.txt')).read_bytes()) for p in sources}, native_oracle=frozen_manifest,
                     extraction=[], arduinojson={str(p.relative_to(args.arduinojson)):sha(p.read_bytes())
                                               for p in sorted(args.arduinojson.rglob('*')) if p.is_file()})
     if args.rust_owner:
