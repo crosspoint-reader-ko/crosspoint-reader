@@ -519,6 +519,23 @@ def audit(out, reference, mode):
         target_bindings = bind_prepared(image, indirect, widget_targets, replay_skips)
         best.cache_clear()
         capture(out, image, routes, names, record, continuation, linked, indirect, excluded)
+    section_build = "SettingsActivity::buildRustScene(XpUiScene&)"
+    if section_build in frame:
+        build = "SettingsUiActivity::buildRustScene(XpUiScene&)"
+        section = "SettingsActivity::render(RenderLock&&)"
+        caller = ADAPTER if mode == "release" else NATIVE
+        assert image.virtual(caller, 80, "SettingsActivity") == section_build
+        image.edge(section, NATIVE)
+        image.edge(section_build, build)
+        for label, route in routes.items():
+            chain = names(route)
+            if label.startswith("native-settingsui-") and build in chain:
+                prefix = chain[:chain.index(ADAPTER)]
+                image.indirect(prefix[-1], section, r"\w+", [image.slot("SettingsActivity", 28)[1]])
+                prefix += [section, NATIVE]
+                if mode == "release":
+                    prefix.append(image.edge(NATIVE, ADAPTER))
+                record("settings-section/" + label, "render", prefix + [section_build] + chain[chain.index(build):], label)
     historical_headers(image, routes, names, linked, continuation, record, mode)
     if mode == "base":
         for label, row in routes.items():
@@ -1090,11 +1107,14 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     entry = prefix[-1]
     tables = [t for t in im.tables if t.endswith("Activity") and im.tables[t][1] >= 152 and im.slot(t, 28)[0] == NATIVE]
     wrappers = [n for n in im.frame if n.endswith("::render(RenderLock&&)") and NATIVE in im.outgoing(n)]
-    assert {n.split("::")[0] for n in wrappers} == {
+    expected = {
         "KOReaderSettingsActivity",
         "StatusBarSettingsActivity",
         "HomeButtonSettingsActivity",
     }
+    if "SettingsActivity::buildRustScene(XpUiScene&)" in im.frame:
+        expected.add("SettingsActivity")
+    assert {n.split("::")[0] for n in wrappers} == expected
     for wrapper in wrappers:
         cls = wrapper.split("::")[0]
         slot = im.slot(cls, 28)

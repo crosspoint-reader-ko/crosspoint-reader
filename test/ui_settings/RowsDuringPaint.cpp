@@ -1,59 +1,121 @@
 #include <GfxRenderer.h>
+#include <I18nKeys.h>
 #include <fontIds.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/event_groups.h>
+#include <xp_ui_settings.h>
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
-#include <span>
+#include <cstdlib>
+#include <functional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
+#ifndef FBF_TEST_HISTORICAL_ROWS
+#include "activities/settings/SettingsRowsLock.h"
+#endif
 
 namespace {
+enum class SettingAction : uint8_t {};
+enum class SettingType { ENUM, ACTION };
 struct SettingInfo {
-  const char* nameId;
+  StrId nameId;
   const char* value;
+  SettingType type = SettingType::ENUM;
+  static SettingInfo Action(StrId id, SettingAction) { return {id, ""}; }
 };
 struct SettingsUiRow {
   const char* label = nullptr;
   const char* subtitle = nullptr;
   const char* value = nullptr;
   int16_t actionValue = 0;
+  bool opensPicker = false;
 };
 const struct {
-  const char* get(const char* label) const { return label; }
+  const char* get(StrId id) const { return id == StrId::STR_CLOCK ? "First" : "Second"; }
 } I18N;
+struct DictionaryEntry {};
+struct DictionaryRegistry {
+  static void discover(std::vector<DictionaryEntry>&) {}
+};
+struct {
+  void refreshIfDirty() {}
+  int& registry() { return unused; }
+  int unused;
+} sdFontSystem;
+constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
+int sectionFor(const SettingInfo&) { return XP_UI_SETTINGS_SECTION_DISPLAY; }
+bool showOnDevice(const SettingInfo&) { return true; }
+uint8_t capabilities() { return 0; }
 
-struct SettingsUiActivity {
+struct RenderLock {
+  enum class Mode { Try };
+  static inline std::mutex display;
+  std::unique_lock<std::mutex> guard;
+  RenderLock() : guard(display) {}
+  explicit RenderLock(Mode) : guard(display, std::try_to_lock) {}
+  bool ownsLock() const { return guard.owns_lock(); }
+};
+struct RustActivityAdapter {
+  std::function<void()> paint;
+  virtual bool buildRustScene(XpUiScene&) = 0;
+  void render(RenderLock&&) {
+    XpUiScene scene{};
+    assert(buildRustScene(scene));
+    paint();
+  }
+};
+struct SettingsUiActivity : RustActivityAdapter {
   virtual const SettingsUiRow* rowAt(int) const = 0;
+  virtual void prepareRows() = 0;
+  bool buildRustScene(XpUiScene&) override {
+    prepareRows();
+    return true;
+  }
   const char* text(uint32_t handle) const;
 };
 struct SettingsActivity : SettingsUiActivity {
-  std::vector<SettingInfo> settings;
-  std::vector<SettingsUiRow> rowItems_;
-  std::vector<std::string> rowValues_;
+  int section = XP_UI_SETTINGS_SECTION_DISPLAY;
+  int renderer = 0, mappedInput = 0;
+  struct {
+    bool processRender(int, int) const { return false; }
+  } optionPopup;
   int generation = 0;
-  struct ModelLock {
-    explicit ModelLock(SettingsActivity&) {}
-  };
+  bool checkBorrow = false;
+  std::atomic<bool> borrowed{false};
+  bool rowsNeedRebuild = false;
+  std::vector<SettingInfo> settings;
+  struct Values : std::vector<std::string> {
+    SettingsActivity& owner;
+    explicit Values(SettingsActivity& owner) : owner(owner) {}
+    void assign(size_t count, const std::string& value) {
+      if (owner.checkBorrow) assert(!owner.borrowed.load());
+      std::vector<std::string>::assign(count, value);
+    }
+  } rowValues_{*this};
+  std::vector<SettingsUiRow> rowItems_;
+#ifndef FBF_TEST_HISTORICAL_ROWS
+  bool buildRustScene(XpUiScene&) override;
+#endif
 
-  void buildSettings(std::vector<SettingInfo>& rows) {
-    rows = {{"First", "Value one"}, {"Second", generation ? "Changed" : "Value two"}};
-    for (int i = 0; i < generation; ++i) rows.push_back({"Another setting", "New"});
+  std::vector<SettingInfo> getSettingsList(int*, const std::vector<DictionaryEntry>*) const {
+    std::vector<SettingInfo> rows{{StrId::STR_CLOCK, "Value one"},
+                                  {StrId::STR_ABOUT, generation ? "Changed" : "Value two"}};
+    for (int i = 0; i < generation; ++i) rows.push_back({StrId::STR_ABOUT, "New"});
+    return rows;
   }
-  virtual void rebuildSettings() {
-    buildSettings(settings);
-    rebuildRowItems();
-  }
+  void rebuildSettings();
   void rebuildRowItems();
-  virtual std::span<const SettingInfo> inputSettings() const { return settings; }
-  virtual int paintedRowCount() const { return static_cast<int>(settings.size()); }
+  void render(RenderLock&&);
   const SettingsUiRow* rowAt(int i) const override {
     return i >= 0 && static_cast<size_t>(i) < rowItems_.size() ? &rowItems_[i] : nullptr;
   }
-  virtual void prepareRows() {
+  void prepareRows() override {
     for (size_t i = 0; i < settings.size(); ++i) {
       rowValues_[i] = settings[i].value;
       rowItems_[i].value = rowValues_[i].c_str();
@@ -62,57 +124,44 @@ struct SettingsActivity : SettingsUiActivity {
 };
 #include "settings_rebuild_methods.inc"
 
-class PinnedSettingsActivity final : public SettingsActivity {
-  std::vector<SettingInfo> pending;
-  std::span<const SettingInfo> choices;
-  bool hasPending = false;
-
-  std::span<const SettingInfo> inputSettings() const override { return choices; }
-  int paintedRowCount() const override { return static_cast<int>(settings.size()); }
-
-  void rebuildSettings() override {
-    std::vector<SettingInfo> replacement;
-    buildSettings(replacement);
-    ModelLock lock(*this);
-    pending.swap(replacement);
-    choices = pending;
-    hasPending = true;
+#ifndef FBF_TEST_HISTORICAL_ROWS
+void checkQueuedDraw() {
+  std::binary_semaphore resume{0};
+  resumeInput = &resume;
+  std::thread input;
+  {
+    SettingsRowsLock first(SettingsRowsLock::Owner::Render);
+    input = std::thread([] { SettingsRowsLock edit(SettingsRowsLock::Owner::Input); });
+    inputWaitOrCompletion.acquire();
   }
-
-  void prepareRows() override {
-    std::vector<SettingInfo> replacement;
-    bool changed;
-    {
-      ModelLock lock(*this);
-      changed = std::exchange(hasPending, false);
-      if (changed) pending.swap(replacement);
-    }
-    if (changed) {
-      // Moving vectors preserves the addresses in the loop's choices span.
-      settings.swap(replacement);
-      rebuildRowItems();
-    }
-    SettingsActivity::prepareRows();
-  }
-
- public:
-  using SettingsActivity::SettingsActivity;
-};
-
-#ifdef TEST_LIVE_SETTINGS_ROWS
-using Section = SettingsActivity;
-#else
-using Section = PinnedSettingsActivity;
+  std::atomic<bool> drew{false};
+  std::thread second([&] {
+    SettingsRowsLock draw(SettingsRowsLock::Owner::Render);
+    drew = true;
+    renderWaitOrCompletion.release();
+  });
+  renderWaitOrCompletion.acquire();
+  assert(!drew);
+  resume.release();
+  input.join();
+  second.join();
+  assert(drew && renderWaitOrCompletion.try_acquire());
+  resumeInput = nullptr;
+}
 #endif
 }  // namespace
 
 void testRowsDuringPaint(GfxRenderer& renderer, HalDisplay& display) {
-  Section owner;
-  SettingsActivity& activity = owner;
+#ifndef FBF_TEST_HISTORICAL_ROWS
+  checkQueuedDraw();
+#endif
+  SettingsActivity activity;
+  activity.checkBorrow = std::getenv("FBF_TEST_ROW_BORROW") != nullptr;
   struct Frame {
     SettingsActivity& activity;
     GfxRenderer& renderer;
     bool changeRows = false;
+    std::thread writer;
   } frame{activity, renderer};
   XpUiCommand commands[3]{};
   commands[0].kind = XP_UI_CLEAR;
@@ -134,12 +183,18 @@ void testRowsDuringPaint(GfxRenderer& renderer, HalDisplay& display) {
                     auto& f = *static_cast<Frame*>(p);
                     f.renderer.drawUiText(*c, clip, f.activity.text(c->resource));
                     if (c->resource == 3 && std::exchange(f.changeRows, false)) {
-                      // Both input changes finish before the second row draws.
-                      for (int generation : {1, 2}) {
-                        f.activity.generation = generation;
-                        f.activity.rebuildSettings();
-                        assert(f.activity.inputSettings().size() == static_cast<size_t>(2 + generation));
-                      }
+                      const char* value = f.activity.checkBorrow ? f.activity.text(c->resource) : nullptr;
+                      f.activity.borrowed = value != nullptr;
+                      f.writer = std::thread([&f] {
+                        for (int generation : {1, 2}) {
+                          f.activity.generation = generation;
+                          f.activity.rebuildSettings();
+                          assert(f.activity.settings.size() == static_cast<size_t>(2 + generation));
+                        }
+                      });
+                      f.writer.join();
+                      if (value) assert(std::string_view(value) == "Value one");
+                      f.activity.borrowed = false;
                     }
                   }};
   activity.rebuildSettings();
@@ -148,30 +203,34 @@ void testRowsDuringPaint(GfxRenderer& renderer, HalDisplay& display) {
   const auto expected = display.pixels;
 
   frame.changeRows = true;
-  assert(renderer.drawUiScene(scene, &paint));
-  size_t differences = 0;
-  for (size_t i = 0; i < expected.size(); ++i) differences += display.pixels[i] != expected[i];
-  if (differences) std::fprintf(stderr, "Rebuild changed %zu bytes of the active settings frame\n", differences);
-  assert(differences == 0);
-  const char* borrowed = activity.text(7);
-  assert(borrowed && std::string_view(borrowed) == "Value two");
-  assert(renderer.drawUiScene(scene, &paint) && display.pixels == expected);
-  constexpr int stride = HalDisplay::DISPLAY_WIDTH_BYTES;
-  std::array<uint8_t, 17 * stride> band{};
-  XpPageTarget page{};
-  renderer.pageTarget(page);
-  auto& target = page.glyphs;
-  target.buffer = band.data();
-  target.strip = 1;
-  for (int y = 0; y < target.height; y += 17) {
-    target.originY = y;
-    target.rows = std::min(17, target.height - y);
-    target.bufferLen = target.rows * stride;
-    band.fill(0x5a);
-    assert(renderer.drawUiScene(scene, target, &paint));
-    assert(std::equal(band.begin(), band.begin() + target.bufferLen, expected.begin() + y * stride));
-  }
-  activity.prepareRows();
+  activity.paint = [&] {
+    assert(renderer.drawUiScene(scene, &paint));
+    size_t differences = 0;
+    for (size_t i = 0; i < expected.size(); ++i) differences += display.pixels[i] != expected[i];
+    if (differences) std::fprintf(stderr, "Rebuild changed %zu bytes of the active settings frame\n", differences);
+    assert(differences == 0);
+    const char* borrowed = activity.text(7);
+    assert(borrowed && std::string_view(borrowed) == "Value two");
+    assert(renderer.drawUiScene(scene, &paint) && display.pixels == expected);
+    constexpr int stride = HalDisplay::DISPLAY_WIDTH_BYTES;
+    std::array<uint8_t, 17 * stride> band{};
+    XpPageTarget page{};
+    renderer.pageTarget(page);
+    auto& target = page.glyphs;
+    target.buffer = band.data();
+    target.strip = 1;
+    for (int y = 0; y < target.height; y += 17) {
+      target.originY = y;
+      target.rows = std::min(17, target.height - y);
+      target.bufferLen = target.rows * stride;
+      band.fill(0x5a);
+      assert(renderer.drawUiScene(scene, target, &paint));
+      assert(std::equal(band.begin(), band.begin() + target.bufferLen, expected.begin() + y * stride));
+    }
+  };
+  activity.render(RenderLock{});
+  XpUiScene next{};
+  assert(activity.buildRustScene(next));
   assert(std::string_view(activity.text(7)) == "Changed");
   assert(renderer.drawUiScene(scene, &paint) && display.pixels != expected);
 }

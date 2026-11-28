@@ -185,6 +185,7 @@ struct SettingInfo {
 // its option popup, or launches its sub-screen.
 class SettingsActivity final : public SettingsUiActivity {
   const SettingsSection section;
+  bool rowsNeedRebuild = false;
   std::vector<SettingInfo> settings;
 
   XpUiSettingsQuickResume quickResume{};
@@ -206,7 +207,10 @@ class SettingsActivity final : public SettingsUiActivity {
   static std::string settingValueText(const SettingInfo& setting);
 
   int listCount() const override { return static_cast<int>(settings.size()); }
-  const SettingsUiRow* rowAt(int i) const override { return i >= 0 && i < listCount() ? &rowItems_[i] : nullptr; }
+  const SettingsUiRow* rowAt(int i) const override {
+    return i >= 0 && static_cast<size_t>(i) < rowItems_.size() ? &rowItems_[i] : nullptr;
+  }
+  bool buildRustScene(XpUiScene&) override;
   void prepareRows() override;
   void activateIndex(int index) override;
   bool handleCustomInput() override;

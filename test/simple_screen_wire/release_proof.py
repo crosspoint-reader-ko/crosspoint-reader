@@ -38,7 +38,9 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         if bool(names) != enabled:
             raise ValueError((image, prefix, names))
         print(prefix, len(names))
-    for name in (owners if enabled else release_owners):
+    section = 'SettingsActivity::render(RenderLock&&)'
+    required[section] = 'SettingsUiActivity::render(RenderLock&&)'
+    for name in (owners if enabled else release_owners) + (section,):
         start, size = found[name]
         body = subprocess.check_output([a.tool_prefix+'objdump','-dC','--start-address='+hex(start),'--stop-address='+hex(start+size),image],text=True)
         if required[name] not in body:

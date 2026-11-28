@@ -1,6 +1,7 @@
-"""Verify the historical row mismatch and the isolated immutable-generation prototype."""
+"""Run the same paint and pre-mutation borrow assertions against both revisions."""
 from pathlib import Path
 import re
+import os
 import shlex
 import signal
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = ROOT / "build/test"
-BASE = "5caf54ee92866801067edfd8a271b0aee8bb0319"
+BASE = "3c2d128be1bcaa2b24922638e5b8c2b95f50e6df"
 OBJECT = "text_golden/CMakeFiles/ClockRolloverPixels.dir/ClockRolloverPixels.cpp.o"
 DRIVER = r"""
 #include <FontCacheManager.h>
@@ -32,7 +33,7 @@ int main() {
 
 def validate_base(process):
     lines = process.stderr.splitlines()
-    assertion = re.compile(r"(?=.*RowsDuringPaint\.cpp)(?=.*testRowsDuringPaint)(?=.*differences == 0)")
+    assertion = re.compile(r"(?=.*RowsDuringPaint\.cpp)(?=.*differences == 0)")
     if (process.returncode != -signal.SIGABRT or len(lines) != 2 or
             lines[0] != "Rebuild changed 150 bytes of the active settings frame" or not assertion.search(lines[1])):
         raise SystemExit("Expected the base pixel mismatch at the row-generation assertion")
@@ -57,10 +58,8 @@ def main():
             folder = work / label
             folder.mkdir()
             source = ROOT
-            defines = []
             if label == "base":
                 source = folder
-                defines = ["-DTEST_LIVE_SETTINGS_ROWS"]
                 for name in ("SettingsActivity.cpp", "SettingsUiActivity.cpp"):
                     path = Path("src/activities/settings") / name
                     (source / path).parent.mkdir(parents=True, exist_ok=True)
@@ -69,8 +68,9 @@ def main():
             tests = ROOT / "test/ui_settings"
             subprocess.run([sys.executable, tests / "settings_rebuild_methods.py", source,
                             folder / "settings_rebuild_methods.inc"], check=True)
+            defines = ["-DFBF_TEST_HISTORICAL_ROWS"] if label == "base" else []
             probe = folder / "probe.o"
-            subprocess.run([*flags, *defines, "-I" + str(folder), "-c", tests / "RowsDuringPaint.cpp", "-o", probe],
+            subprocess.run([*flags, *defines, "-I" + str(tests / "stubs"), "-I" + str(folder), "-c", tests / "RowsDuringPaint.cpp", "-o", probe],
                            cwd=HOST, check=True)
             cmd = link[2:-2]
             index = cmd.index(OBJECT)
@@ -78,13 +78,20 @@ def main():
             executable = folder / "probe"
             cmd[cmd.index("-o") + 1] = executable
             subprocess.run(cmd, cwd=HOST, check=True)
-            result = subprocess.run([executable], cwd=folder, capture_output=True, text=True)
-            print(result.stderr, end="")
-            print(label, "exit", result.returncode, flush=True)
-            if label == "base":
-                validate_base(result)
-            else:
-                result.check_returncode()
+            for borrow in (False, True):
+                env = os.environ.copy()
+                env.pop("FBF_TEST_ROW_BORROW", None)
+                if borrow:
+                    env["FBF_TEST_ROW_BORROW"] = "1"
+                result = subprocess.run([executable], cwd=folder, env=env, capture_output=True, text=True, timeout=30)
+                print(label, "borrow" if borrow else "pixels", "exit", result.returncode, result.stderr, flush=True)
+                if label == "tip":
+                    result.check_returncode()
+                elif borrow:
+                    if result.returncode != -signal.SIGABRT or "!owner.borrowed.load()" not in result.stderr:
+                        raise SystemExit("Expected the base to enter the mutation while a row is borrowed")
+                else:
+                    validate_base(result)
 
 
 if __name__ == "__main__":

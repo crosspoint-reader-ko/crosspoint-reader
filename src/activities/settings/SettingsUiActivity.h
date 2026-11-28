@@ -16,6 +16,7 @@ struct SettingsUiRow {
   bool toggleChecked = false;
   bool enabled = true;
   int16_t actionValue = 0;
+  bool opensPicker = false;
 };
 
 class SettingsUiActivity : public RustActivityAdapter {
@@ -49,6 +50,7 @@ class SettingsUiActivity : public RustActivityAdapter {
   bool routingReady() const;
   void resetUi();
   static void setCheckboxRow(SettingsUiRow&, bool);
+  bool buildRustScene(XpUiScene&) override;
 
  private:
   friend class KOReaderSettingsActivity;
@@ -71,7 +73,6 @@ class SettingsUiActivity : public RustActivityAdapter {
   const char* text(uint32_t) const;
   XpUiSettingsResources resources();
   Publication* rustPublication() override { return &publication; }
-  bool buildRustScene(XpUiScene&) override;
   bool rustSceneCurrent() const override;
   void rustPublished() override;
   XpUiPaint rustResources() override;

@@ -30,6 +30,7 @@
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
+#include "SettingsRowsLock.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
@@ -120,6 +121,8 @@ void SettingsActivity::rebuildSettings() {
   const size_t count = std::count_if(all.begin(), all.end(), [this](const SettingInfo& setting) {
     return sectionFor(setting) == section && showOnDevice(setting);
   });
+  RenderLock paint(RenderLock::Mode::Try);
+  SettingsRowsLock rows(SettingsRowsLock::Owner::Input);
   settings.clear();
   settings.reserve(count + EXTRA_ROWS_PER_SECTION);
 
@@ -153,7 +156,9 @@ void SettingsActivity::rebuildSettings() {
       settings.push_back(SettingInfo::Action(actionLabels[action], static_cast<SettingAction>(action)));
     }
   }
-  rebuildRowItems();
+  // A paint can still borrow the old strings after its scene has been built.
+  rowsNeedRebuild = !paint.ownsLock();
+  if (!rowsNeedRebuild) rebuildRowItems();
 }
 
 SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -184,6 +189,7 @@ void SettingsActivity::rebuildRowItems() {
     SettingsUiRow item;
     item.label = I18N.get(settings[i].nameId);
     item.actionValue = static_cast<int16_t>(i);
+    item.opensPicker = settings[i].type == SettingType::ACTION || settings[i].nameId == StrId::STR_TIME_TO_SLEEP;
     rowItems_.push_back(item);
   }
 }
@@ -509,15 +515,21 @@ void SettingsActivity::prepareRows() {
 }
 
 MappedInputManager::Labels SettingsActivity::footerLabels() const {
-  const int selected = selectedIndex();
-  const bool picker =
-      selected >= 0 && selected < static_cast<int>(settings.size()) &&
-      (settings[selected].type == SettingType::ACTION || settings[selected].nameId == StrId::STR_TIME_TO_SLEEP);
-  return mappedInput.mapLabels(tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP),
+  const auto* row = rowAt(selectedIndex());
+  return mappedInput.mapLabels(tr(STR_BACK), row && row->opensPicker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP),
                                tr(STR_DIR_DOWN));
+}
+
+bool SettingsActivity::buildRustScene(XpUiScene& scene) {
+  SettingsRowsLock rows(SettingsRowsLock::Owner::Render);
+  if (rowsNeedRebuild) {
+    rebuildRowItems();
+    rowsNeedRebuild = false;
+  }
+  return SettingsUiActivity::buildRustScene(scene);
 }
 
 void SettingsActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
-  RustActivityAdapter::render(std::move(lock));
+  SettingsUiActivity::render(std::move(lock));
 }

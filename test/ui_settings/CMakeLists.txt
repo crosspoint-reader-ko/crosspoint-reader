@@ -17,6 +17,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.i
     ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp VERBATIM)
 add_executable(SettingsTarget SettingsTarget.cpp RowsDuringPaint.cpp ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
   ${SETTINGS_RENDER_SOURCES})
+set_source_files_properties(RowsDuringPaint.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_include_directories(SettingsTarget PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
 target_compile_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
@@ -25,6 +26,9 @@ target_link_libraries(SettingsTarget PRIVATE ScreenBandChromeX3 simple_compare_h
 add_test(NAME ui_settings_pixels COMMAND SettingsTarget)
 add_test(NAME ui_settings_russian_preview COMMAND SettingsTarget)
 set_tests_properties(ui_settings_russian_preview PROPERTIES ENVIRONMENT "FBF_RUSSIAN_PREVIEW=1")
+set_tests_properties(ui_settings_pixels PROPERTIES TIMEOUT 30)
+add_test(NAME ui_settings_row_borrow COMMAND SettingsTarget)
+set_tests_properties(ui_settings_row_borrow PROPERTIES ENVIRONMENT "FBF_TEST_ROW_BORROW=1" TIMEOUT 30)
 
 add_test(NAME ui_settings_ble_bridge COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_ble_bridge.py ${XP_FFI_HOST_ARCHIVE})
