@@ -69,6 +69,13 @@ XpNativeProvider xp_font_registry_provider(const void* owner);
 void xp_font_registry_source(const XpLoadedFonts*, const void* font, XpGlyphSource* out);
 // Native-origin cache scopes borrow their explicit Rust owner synchronously.
 // Begin starts scanning; finish prewarms; end finishes if needed and clears frame caches.
+// One serialized simple-screen paint borrows the existing font scan until its final band.
+bool xp_font_screen_begin(const XpLoadedFonts*);
+#ifdef XP_APP_TEST
+bool xp_font_screen_observe(const XpLoadedFonts*, int32_t font, uint8_t style, const char* text);
+#endif
+bool xp_font_screen_seal(const XpLoadedFonts*);
+bool xp_font_screen_end(const XpLoadedFonts*);
 void xp_font_frame_begin(const XpLoadedFonts*);
 void xp_font_frame_finish(const XpLoadedFonts*);
 void xp_font_frame_end(const XpLoadedFonts*);

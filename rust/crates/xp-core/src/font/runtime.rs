@@ -175,6 +175,8 @@ impl CacheCall<'_> {
 enum ScanMode {
     None,
     Scanning,
+    CollectingScreen,
+    ResidentScreen,
 }
 #[repr(C)]
 struct Scan {
@@ -208,7 +210,12 @@ impl Scan {
                 self.font_count += 1;
                 slot
             }
-            None => return,
+            None => {
+                if self.mode == ScanMode::CollectingScreen {
+                    self.warned = true;
+                }
+                return;
+            }
         };
         let group = slot * 4 + usize::from(style & 3);
         let mut position = 0;
@@ -308,6 +315,56 @@ impl FontCacheOwner {
     pub fn scanning(&self) -> bool {
         unsafe { (*self.scan.get()).mode == ScanMode::Scanning }
     }
+    /// Borrow the existing scan storage without clearing the reader's font caches.
+    /// The render owner serializes the entire screen capture/seal/replay scope.
+    pub fn begin_screen(&self) -> bool {
+        let scan = unsafe { &mut *self.scan.get() };
+        if scan.mode != ScanMode::None {
+            return false;
+        }
+        scan.reset();
+        scan.mode = ScanMode::CollectingScreen;
+        true
+    }
+
+    pub fn screen_resident(&self) -> bool {
+        unsafe { (*self.scan.get()).mode == ScanMode::ResidentScreen }
+    }
+
+    pub fn collecting_screen(&self) -> bool {
+        unsafe { (*self.scan.get()).mode == ScanMode::CollectingScreen }
+    }
+
+    pub fn end_screen(&self) {
+        let scan = unsafe { &mut *self.scan.get() };
+        if matches!(
+            scan.mode,
+            ScanMode::CollectingScreen | ScanMode::ResidentScreen
+        ) {
+            scan.mode = ScanMode::None;
+        }
+    }
+
+    /// # Safety
+    /// The caller owns the active capture and serializes all face operations.
+    pub unsafe fn seal_screen(&self, mut admit: impl FnMut(i32, Prewarm<'_>) -> bool) -> bool {
+        let scan = self.scan.get();
+        if !self.collecting_screen() || (*scan).warned {
+            return false;
+        }
+        let mut start = (*scan).prepare();
+        for group in (0..GROUPS).rev() {
+            if let Some((font, mut request)) = (*scan).batch(group, &mut start) {
+                request.load_kern_lig = false;
+                if !admit(font, request) {
+                    return false;
+                }
+            }
+        }
+        (*scan).mode = ScanMode::ResidentScreen;
+        true
+    }
+
     pub fn cache(&self) -> &Cache {
         unsafe { &*self.cache.get() }
     }

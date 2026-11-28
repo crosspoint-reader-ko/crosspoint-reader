@@ -28,6 +28,8 @@ struct Face<'a> {
     free_owner: MaybeUninit<unsafe extern "C" fn(*mut u8, usize)>,
     generation: *const core::sync::atomic::AtomicU32,
     corrupt_logged: u8,
+    screen_replay: bool,
+    screen_missed: bool,
 }
 // Keep the native allocation request until the switch separately measures shrinkage.
 const OWNER_BYTES: usize = if mem::size_of::<Face<'_>>() > 484 {
@@ -135,6 +137,24 @@ impl<'a> FaceOwner<'a> {
                 use core::sync::atomic::Ordering::Relaxed;
                 generation.store(generation.load(Relaxed).wrapping_add(1), Relaxed);
             }
+        }
+    }
+    /// During simple-screen replay an SD miss may only consult resident coverage.
+    pub fn screen_replay(&self) -> bool {
+        unsafe { self.face.as_ref().screen_replay }
+    }
+    pub fn set_screen_replay(&mut self, active: bool) -> bool {
+        let face = unsafe { self.face.as_mut() };
+        let valid = !face.screen_missed;
+        face.screen_replay = active;
+        face.screen_missed = false;
+        valid
+    }
+    pub fn note_screen_miss(&mut self, style: usize, cp: u32) {
+        let missing =
+            unsafe { self.with_cache(&unused_services(), |cache| cache.coverage(style, cp)) };
+        if missing {
+            unsafe { self.face.as_mut().screen_missed = true };
         }
     }
     pub fn report_corrupt(&mut self) -> (bool, bool) {

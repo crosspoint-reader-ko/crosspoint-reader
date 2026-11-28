@@ -258,6 +258,11 @@ unsafe fn with_pool<R>(
 }
 unsafe extern "C" fn miss(context: *mut c_void, cp: u32) -> *const Glyph {
     let (mut face, style) = FaceOwner::from_context(context);
+    #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+    if face.screen_replay() {
+        face.note_screen_miss(style, cp);
+        return ptr::null();
+    }
     with_pool(&mut face, true, |cache| cache.miss(style, cp))
 }
 pub(crate) unsafe fn control<'a>(owner: *const Owner) -> &'a mut Control<'static> {
@@ -318,6 +323,15 @@ pub(crate) unsafe fn resident(
     len: usize,
     metadata: bool,
 ) {
+    #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+    if crate::font_runtime::screen::observe(
+        owner,
+        id,
+        style,
+        core::slice::from_raw_parts(text, len),
+    ) {
+        return;
+    }
     #[cfg(feature = "app-test")]
     if control(owner).face(id).is_none() {
         crate::font_registry::xp_native_sd_font_resident_slice(
@@ -462,6 +476,26 @@ pub unsafe extern "C" fn xp_sd_font_prewarm(
     kern: u8,
     accumulate: u8,
 ) -> i32 {
+    #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+    {
+        let cache = &*(*owner).cache.get();
+        if cache.screen_resident() {
+            return 0;
+        }
+        if cache.collecting_screen() {
+            for index in 0..count {
+                let text = getter(context, index);
+                if !text.is_null() {
+                    let bytes = core::ffi::CStr::from_ptr(text.cast()).to_bytes();
+                    for style in 0..4 {
+                        if styles & (1 << style) != 0 {
+                            crate::font_runtime::screen::observe(owner, id, style, bytes);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let Some(face) = control(owner).face(id) else {
         return 0;
     };

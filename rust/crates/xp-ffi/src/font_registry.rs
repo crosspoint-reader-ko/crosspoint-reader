@@ -78,6 +78,10 @@ impl Owner {
         }
     }
     pub(crate) unsafe fn ensure(owner: *const Self, id: i32) -> bool {
+        #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+        if (*(*owner).cache.get()).screen_resident() {
+            return (*owner).registry.contains(id);
+        }
         #[cfg(not(any(test, feature = "sd-font-catalog")))]
         {
             let native = (*owner).native;
@@ -129,6 +133,13 @@ unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
         }
     }
 }
+unsafe fn before_dynamic_lookup(owner: *const Owner) {
+    #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+    if (*(*owner).cache.get()).screen_resident() {
+        return;
+    }
+    (*owner).registry.invalidate();
+}
 unsafe extern "C" fn glyph(
     context: *mut c_void,
     id: i32,
@@ -141,7 +152,7 @@ unsafe extern "C" fn glyph(
     if data.is_null() {
         return 0;
     }
-    (*owner).registry.invalidate();
+    before_dynamic_lookup(owner);
     let glyph = crate::font::xp_font_lookup(data, cp);
     if glyph.is_null() {
         return 0;
@@ -163,7 +174,7 @@ unsafe extern "C" fn coverage(context: *mut c_void, id: i32, cp: u32, style: u8)
 unsafe extern "C" fn kern(context: *mut c_void, id: i32, left: u32, right: u32, style: u8) -> i8 {
     let owner = context.cast::<Owner>();
     let data = Owner::data(owner, id, style);
-    (*owner).registry.invalidate();
+    before_dynamic_lookup(owner);
     if data.is_null() {
         0
     } else {

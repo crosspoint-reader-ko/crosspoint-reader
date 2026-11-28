@@ -62,7 +62,30 @@ void requireImpl(XpSdFileSlot* slot, const char* operation) {
   hal_fake::requireImpl(slot->words[IMPL_WORD] != 0, operation);
 }
 const char* text(const void*, uint32_t) { return "A"; }
-void run(size_t failAlloc, size_t failIo) {
+void checkScreenResources(XpLoadedFonts& owner, int id, const void* const* slot) {
+  assert(xp_font_screen_begin(&owner));
+  xp_sd_font_prewarm(&owner, id, text, nullptr, 1, 1, false, false, true);
+  assert(xp_font_screen_seal(&owner));
+  const auto initialIo = operations;
+  assert(xp_font_lookup(*slot, 65));
+  xp_sd_font_prewarm(&owner, id, text, nullptr, 1, 1, false, false, true);
+  assert(operations == initialIo);
+  // This covered presentation-form glyph was deliberately omitted from the capture.
+  assert(xp_font_lookup(*slot, 0xfe8f) == nullptr);
+  assert(operations == initialIo);
+  assert(!xp_font_screen_end(&owner));
+  assert(xp_font_lookup(*slot, 0xfe8f));
+  assert(operations > initialIo);
+
+  assert(xp_font_screen_begin(&owner));
+  xp_sd_font_prewarm(&owner, id, text, nullptr, 1, 1, false, false, true);
+  failAllocation = allocations + 1;
+  assert(!xp_font_screen_seal(&owner));
+  failAllocation = 0;
+  assert(xp_font_screen_end(&owner));
+}
+
+void run(size_t failAlloc, size_t failIo, bool screen = false) {
   assert(live.empty() && handles == 0);
   allocations = operations = 0;
   failAllocation = failAlloc;
@@ -92,6 +115,7 @@ void run(size_t failAlloc, size_t failIo) {
     assert(xp_font_registry_query(&owner, XP_FONT_SD, id, 0, nullptr).value == 1);
     auto slot = xp_font_registry_query(&owner, XP_FONT_SLOT, id, 0, nullptr).slot;
     assert(slot && *slot);
+    if (screen) checkScreenResources(owner, id, slot);
     auto glyph = xp_font_lookup(*slot, 65);
     if (glyph) {
       XpFontGlyphContext context{&owner, slot};
@@ -237,7 +261,11 @@ extern "C" void xp_native_bidi_release() {
   assert(bidiHeld);
   bidiHeld = false;
 }
-int main(int argc, char**) {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::strcmp(argv[1], "screen") == 0) {
+    run(0, 0, true);
+    return 0;
+  }
   if (argc > 1) {
     hal_contract::checkSlots([] { failOperation = operations + 1; });
     return 0;

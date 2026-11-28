@@ -154,6 +154,119 @@ fn physical() -> &'static Physical {
         diagnostic: Some(diagnostic),
     }
 }
+#[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+pub(crate) mod screen {
+    use super::*;
+
+    /// Observe the original draw, including measurement and visual-order text.
+    /// Return true only while replay borrows the already resident glyph tables.
+    pub(crate) unsafe fn observe(owner: *const Owner, font: i32, style: u8, text: &[u8]) -> bool {
+        let cache = &*(*owner).cache.get();
+        if cache.collecting_screen() {
+            let data = Owner::data(owner, font, style);
+            if !data.is_null()
+                && !(*data).glyph_miss_ctx.is_null()
+                && (*data).vector_bitmap_handler.is_none()
+            {
+                let mut compat = Compat(owner);
+                let resolved = compat.resolve_style(font, style & 3);
+                cache.record_resolved(font, text, resolved | (style & 128), physical());
+                if (*data).ligature_pair_count != 0 {
+                    let table = xp_core::font::Font::new(&*data);
+                    let mut pos = 0;
+                    while let Some(cp) = xp_core::utf8::next(text, &mut pos) {
+                        let joined = table.apply_ligatures(cp, text, &mut pos);
+                        if joined != cp {
+                            let mut bytes = [0; 4];
+                            let n = xp_core::utf8::encode(joined, &mut bytes);
+                            cache.record_resolved(font, &bytes[..n], resolved, physical());
+                        }
+                    }
+                }
+                // Metrics fall back to M and replacement. U+02BB can alias U+2018.
+                cache.record_resolved(font, "M�‘".as_bytes(), resolved, physical());
+            }
+        }
+        cache.screen_resident()
+    }
+
+    /// # Safety
+    /// The host lends the initialized, serialized registry and a terminated visual-order string.
+    #[cfg(feature = "app-test")]
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_font_screen_observe(
+        owner: *const Owner,
+        font: i32,
+        style: u8,
+        text: *const c_char,
+    ) -> bool {
+        let cache = &*(*owner).cache.get();
+        if !cache.collecting_screen() {
+            return cache.screen_resident();
+        }
+        observe(owner, font, style, CStr::from_ptr(text).to_bytes())
+    }
+
+    /// # Safety
+    /// The caller owns the serialized render operation until the matching end.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_font_screen_begin(owner: *const Owner) -> bool {
+        (*(*owner).cache.get()).begin_screen()
+    }
+
+    /// # Safety
+    /// Capture is active and no glyph or source loan outlives the buffered draw.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_font_screen_seal(owner: *const Owner) -> bool {
+        let sealed = (*(*owner).cache.get()).seal_screen(|font, request| {
+            let style = request.styles.trailing_zeros() as u8;
+            if Compat(owner).prewarm(font, Backend::Sd, request) < 0 {
+                return false;
+            }
+            let data = Owner::data(owner, font, style);
+            if data.is_null() {
+                return false;
+            }
+            let mut pos = 0;
+            while let Some(cp) = xp_core::utf8::next(request.text.to_bytes(), &mut pos) {
+                if crate::font::xp_font_coverage(data, cp) {
+                    let glyph = crate::font::xp_font_resident_glyph(data, cp);
+                    if glyph.is_null() || ((*glyph).data_length > 0 && (*data).bitmap.is_null()) {
+                        return false;
+                    }
+                }
+            }
+            true
+        });
+        if sealed {
+            guard_sd_misses(owner, true);
+        }
+        sealed
+    }
+
+    unsafe fn guard_sd_misses(owner: *const Owner, active: bool) -> bool {
+        let registry = &(*owner).registry;
+        let mut valid = true;
+        for index in 0..registry.len() {
+            let id = registry.at(index).unwrap().id;
+            if let Some(face) = crate::font_sd::control(owner).face(id) {
+                valid &= face.set_screen_replay(active);
+            }
+        }
+        valid
+    }
+
+    /// # Safety
+    /// The caller is ending its own capture and has finished using every band.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_font_screen_end(owner: *const Owner) -> bool {
+        let cache = &*(*owner).cache.get();
+        let valid = !cache.screen_resident() || guard_sd_misses(owner, false);
+        cache.end_screen();
+        valid
+    }
+}
+
 /// # Safety
 /// The initialized owner is serialized; source/bitmap loans have ended.
 pub(crate) unsafe fn begin(owner: *const Owner) {

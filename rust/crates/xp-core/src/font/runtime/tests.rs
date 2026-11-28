@@ -741,3 +741,37 @@ fn vector_pressure_can_reenter_eviction_while_the_scan_text_stays_live() {
     assert_eq!(pressure.calls, 1);
     HEAP.with(|h| assert!(h.borrow().live.is_empty()));
 }
+
+#[test]
+fn screen_capture_releases_scan_after_capacity_and_residency_failures() {
+    let cache = owner();
+    let io = physical();
+    assert!(cache.begin_screen());
+    assert!(!cache.begin_screen());
+    let text: String = (0x400..0x602).filter_map(char::from_u32).collect();
+    unsafe {
+        cache.record_resolved(1, text.as_bytes(), 0, &io);
+        assert!(!cache.seal_screen(|_, _| panic!("over-capacity batch")));
+    }
+    cache.end_screen();
+    assert!(cache.begin_screen());
+    unsafe {
+        cache.record_resolved(1, b"abc", 0, &io);
+        assert!(!cache.seal_screen(|_, _| false));
+    }
+    assert!(!cache.screen_resident());
+    cache.end_screen();
+    assert!(cache.begin_screen());
+    unsafe {
+        cache.record_resolved(1, b"baca", 0, &io);
+        assert!(cache.seal_screen(|id, batch| {
+            assert_eq!(id, 1);
+            assert_eq!(batch.text.to_bytes(), b"abc");
+            assert!(!batch.metadata_only && !batch.load_kern_lig && !batch.accumulate);
+            true
+        }));
+    }
+    assert!(cache.screen_resident());
+    cache.end_screen();
+    assert!(!cache.screen_resident());
+}

@@ -26,6 +26,7 @@ target_include_directories(sdfont_owner_switch PRIVATE switch-stubs ${REPO_ROOT}
 target_link_libraries(sdfont_owner_switch PRIVATE xp_ffi_host)
 enable_testing()
 add_test(NAME SdFontOwnerSwitch COMMAND sdfont_owner_switch)
+add_test(NAME SimpleScreenFontResources COMMAND sdfont_owner_switch screen)
 add_test(NAME SdFontResidentGrowth
   COMMAND ${XP_FFI_CARGO} test --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
     --offline --locked --bin sdfont-owner runtime_tests::growth_tests)
