@@ -57,7 +57,8 @@ struct Call<'a, P, C> {
     resources: &'static abi::Resources,
 }
 
-#[inline(never)]
+// Keep the reader and renderer in one stack frame during SD font error reporting.
+#[inline(always)]
 pub(crate) fn run<P: physical::Physical, C: Context>(
     owner: Pin<&PageResources>,
     arena: &[u8],
