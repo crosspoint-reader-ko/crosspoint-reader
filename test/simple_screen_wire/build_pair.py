@@ -11,6 +11,8 @@ import sys
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference-root", type=Path, default=Path(__file__).resolve().parents[1] / "panel_reference",
+                        help="directory containing the FBF-1 reference runner and build contract")
     parser.add_argument("--out", required=True, type=Path, help="new directory for the two measured images")
     parser.add_argument("--build-dir", required=True, type=Path, help="PlatformIO object directory")
     parser.add_argument("--base-image", required=True, type=Path, help="independently frozen FBF-1 base")
@@ -18,7 +20,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(repo / "test/panel_reference"))
+    sys.path.insert(0, str(args.reference_root.resolve()))
     from build_candidate import clean_commit
     from run import BASE_SOURCE, BANNER, identity, image_hashes, save, verify_linked_source
 
