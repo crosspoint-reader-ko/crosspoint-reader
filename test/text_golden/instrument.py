@@ -11,7 +11,9 @@ source = '#ifndef XP_FFI_HOST_FAULT_INJECTION\n#define XP_FFI_HOST_FAULT_INJECTI
 source = source.replace('#include "GfxRenderer.h"', '#include "GfxRenderer.h"\n#include "Trace.h"')
 anchor = '  return xp_native_width(&provider,'
 assert source.count(anchor) == 1
-source = '#include "ScreenHeap.h"\n' + source.replace(anchor, '#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE\n  screenHeap::measuredWidth(text);\n#endif\n' + anchor)
+compare = '#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE\n'
+source = compare + '#include "ScreenHeap.h"\n#endif\n' + source.replace(
+    anchor, compare + '  screenHeap::measuredWidth(text);\n#endif\n' + anchor)
 source = source.replace('  xp_native_draw_pixels(\n', '  xp_native_draw_pixels_traced(\n')
 anchor = '\n      &paint, &xp_font_glyph_miss);'
 if source.count(anchor) != 1:

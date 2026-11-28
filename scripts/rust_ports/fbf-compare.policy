@@ -32,3 +32,38 @@ owned xp_native_simple_release xp_font_screen_end font_runtime # 1607c1cf1 / 88a
 owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
+
+# Prepared UI labels consult the shared RTL predicate before acquiring bidi workspace.
+owned App.footer_draw xp_book_bidi_should_shape textm # Checked native label preparation.
+owned App.header_draw xp_book_bidi_should_shape textm # Checked native label preparation.
+owned App.text_box_height xp_book_bidi_should_shape textm # Checked native label preparation.
+owned App.text_draw xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_directional_hints xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_header xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_list_help xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_list_icon xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_selection xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_sync xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_text_settings xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_toolbar_icon xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_utility_layout xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.child_wifi xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.end_open xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.end_paint xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.popup_paint xp_book_bidi_should_shape textm # Checked native label preparation.
+owned EPUB.popup_process_render xp_book_bidi_should_shape textm # Checked native label preparation.
+owned Legacy.create xp_book_bidi_should_shape textm # Checked native label preparation.
+owned Modes.paint xp_book_bidi_should_shape textm # Checked native label preparation.
+owned WiFi.paint xp_book_bidi_should_shape textm # Checked native label preparation.
+owned XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape textm # Checked native label preparation.
+owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_dialog_layout xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_native_render_target xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_settings_shell_paint xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_settings_shell_snapshot xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # Checked native label preparation.
