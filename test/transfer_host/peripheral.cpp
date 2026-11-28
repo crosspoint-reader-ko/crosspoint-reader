@@ -124,6 +124,7 @@ int esp_rom_printf(const char* msg, ...) {
   assert(std::string_view(msg).find("presentation invalidated") != std::string_view::npos);
   ++terminalLogs;
   event("isolated");
+  if (control == "reenable-irq") GPSPI2.dma_int_ena.trans_done = 1;
   return 0;
 }
 void UpdateBit::operator=(unsigned v) {
@@ -164,8 +165,9 @@ StatusWord::operator unsigned() const {
 }
 void IrqEnable::operator=(unsigned v) {
   if (marked && control == "irq" && !v) return;
+  const bool changed = irq != v;
   irq = v;
-  if (marked && v == 0) event("masked");
+  if (marked && !recovered && changed) event(v ? "enabled" : "masked");
 }
 unsigned long millis() { return now / 1000; }
 unsigned long micros() {
@@ -185,9 +187,13 @@ void digitalWrite(int pin, int v) {
   }
   if (pin != 3) return;
   if (marked && control == "cs" && v) return;
-  if (cs != unsigned(v) && v && marked) ++raised;
+  const bool changed = cs != unsigned(v);
   cs = v;
-  if (marked && v) event("raised");
+  if (marked && !recovered && changed) {
+    if (v) ++raised;
+    event(v ? "raised" : "lowered");
+    if (v && control == "reselect") digitalWrite(pin, LOW);
+  }
 }
 int digitalRead(int) { return HIGH; }
 void gpio_hold_dis(int) {}

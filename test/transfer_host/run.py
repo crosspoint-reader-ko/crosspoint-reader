@@ -154,6 +154,9 @@ def gate(fault, pos, proc, events):
     start = names.index("boundary")
     initial = events[start][1]
     last = events[-1][1]
+    require("lowered" not in names[start:], "panel reselected after boundary")
+    if fault == "source":
+        require("enabled" not in names[start:], "source interrupt re-enabled after boundary")
     require(
         initial["cs"] == 0 and last["cs"] == 1 and last["edges"] == 1,
         "missing single CS rise",
@@ -245,7 +248,11 @@ def main():
     )
     cases.extend(
         [("source", "first", c) for c in ("cs", "irq", "lookup")]
-        + [("delay", "first", "drain")]
+        + [
+            ("usr", "first", "reselect"),
+            ("source", "first", "reenable-irq"),
+            ("delay", "first", "drain"),
+        ]
     )
     for fault, pos, control in cases:
         p, events = run(exe, fault, pos, control)
@@ -262,6 +269,8 @@ def main():
                 "cs": "missing single CS rise",
                 "irq": "missing source isolation before diagnostic",
                 "lookup": "wrong active bus",
+                "reselect": "panel reselected after boundary",
+                "reenable-irq": "source interrupt re-enabled after boundary",
                 "drain": "incomplete bytes, CS, IRQ or trailing command at consumer",
             }[control]
             require(
