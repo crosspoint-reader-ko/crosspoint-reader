@@ -14,7 +14,7 @@ for name in ('STATUS_BAR_PROGRESS_BAR', 'STATUS_BAR_TITLE',
     parts.append(definition(settings, 'enum ' + name + ' {') + ';')
 parts += [
     definition(settings, 'struct StatusBarSpec {') + ';',
-    'StatusBarSpec value; StatusBarSpec statusBarSpec() const {return value;} }; inline CrossPointSettings SETTINGS;',
+    'uint8_t statusBarTitle = HIDE_TITLE; StatusBarSpec value; StatusBarSpec statusBarSpec() const {return value;} }; inline CrossPointSettings SETTINGS;',
 ]
 (out / 'status_spec.inc').write_text('\n'.join(parts))
 
@@ -23,9 +23,16 @@ parts = [source[source.index('constexpr int bookmarkStatusIconWidth'):source.ind
 for signature in ('void BaseTheme::drawBatteryOutline(',
                   'void BaseTheme::drawBatteryLightningBolt(',
                   'void BaseTheme::fillBatteryIcon(',
+                  'void BaseTheme::paintBatteryFill(',
+                  'Rect BaseTheme::drawBatteryLabelAndOutline(',
                   'void BaseTheme::drawBatteryLeft(',
                   'void BaseTheme::drawStatusBar('):
+    if signature == 'void BaseTheme::drawStatusBar(':
+        declarations = (root / 'src/components/PreparedStatusPreview.h').read_text()
+        parts.append(definition(declarations, 'struct PreparedStatusPreview {') + ';')
+        parts.append(source[source.index('struct LiveStatus {'):source.index('}  // namespace', source.index('struct LiveStatus {'))])
     parts.append(definition(source, signature))
+parts.append(definition(source, 'void PreparedStatusPreview::paint('))
 parts.append(definition((root / 'src/components/themes/lyra/LyraTheme.cpp').read_text(),
                         'void LyraTheme::fillBatteryIcon('))
 source = (root / 'src/components/UITheme.cpp').read_text()

@@ -14,10 +14,12 @@
 #include <iostream>
 
 #include "../panel_reference/BandPaint.h"
+#include "BandComparison.h"
 #include "Trace.h"
 extern "C" uint8_t xp_app_test_message_commands(XpUiRect screen, int32_t font, uint8_t style, uint16_t text_len,
                                                 int32_t width, int32_t height, XpUiCommand* out);
 extern "C" uint8_t xp_app_test_scene_paint(const XpUiScene*, const XpUiPaint*);
+void testCrashBands(GfxRenderer&, HalDisplay&);
 static GfxRenderer* currentRenderer;
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* services) {
   assert(currentRenderer && services);
@@ -28,24 +30,61 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* service
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
+static void compareLowHeapRows(GfxRenderer& renderer, HalDisplay& display) {
+  const char first[] = "אבגדהוזחטיכל";
+  const char second[] = "תשרקצפעסנמלכ";
+  assert(renderer.resolveTextFontId(UI_10_FONT_ID, first, EpdFontFamily::REGULAR) == 154);
+  uint8_t text[sizeof(first) + sizeof(second)];
+  memcpy(text, first, sizeof(first));
+  memcpy(text + sizeof(first), second, sizeof(second));
+  XpUiCommand commands[3]{};
+  commands[0].kind = XP_UI_CLEAR;
+  commands[1].kind = XP_UI_TEXT;
+  commands[1].font = UI_10_FONT_ID;
+  commands[1].rect = {20, 30, 650, 56};
+  commands[1].text_len = sizeof(first) - 1;
+  commands[2] = commands[1];
+  commands[2].rect.y = 110;
+  commands[2].text_start = sizeof(first);
+  commands[2].text_len = sizeof(second) - 1;
+  XpUiScene scene{commands, text, nullptr, 0, 3, sizeof(text)};
+  const auto originalHeap = ESP.freeHeap;
+  ESP.freeHeap = 12000;
+  compareSceneBands(renderer, display, scene);
+  ESP.freeHeap = originalHeap;
+}
+
 int main(int argc, char** argv) {
   HalDisplay display;
   GfxRenderer renderer(display);
   renderer.begin();
   currentRenderer = &renderer;
-  static EpdFont regular(&ubuntu_10_regular), bold(&ubuntu_10_bold);
+  // Use the ASCII interval of the primary in the SD fixtures so the real fallback path is exercised.
+  auto primary = ubuntu_10_regular;
+  if (argc > 1) primary.intervalCount = 1;
+  EpdFont regular(&primary), bold(&ubuntu_10_bold);
   renderer.insertFont(UI_10_FONT_ID, EpdFontFamily(&regular, &bold));
   FontDecompressor decompressor;
   assert(decompressor.init());
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
+  if (argc == 1) {
+    renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&regular, &bold));
+    renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&regular, &bold));
+    testCrashBands(renderer, display);
+  }
   SdCardFont sd;
   if (argc > 1) {
     assert(sd.load(argv[1]));
-    renderer.insertFont(UI_10_FONT_ID,
+    constexpr int fallback = 154;
+    renderer.insertFont(fallback,
                         EpdFontFamily(sd.getEpdFont(0), sd.getEpdFont(1), sd.getEpdFont(2), sd.getEpdFont(3)));
-    renderer.registerSdCardFont(UI_10_FONT_ID, &sd);
+    renderer.registerSdCardFont(fallback, &sd);
+    renderer.setFallbackFont(UI_10_FONT_ID, fallback);
+    if (strstr(argv[1], "Hebrew")) compareLowHeapRows(renderer, display);
+    const char* probe = strstr(argv[1], "Arabic") ? "أبجد" : "אבגד";
+    assert(renderer.resolveTextFontId(UI_10_FONT_ID, probe, EpdFontFamily::REGULAR) == fallback);
   }
   struct Owner {
     GfxRenderer* renderer;
@@ -57,7 +96,8 @@ int main(int argc, char** argv) {
                               auto& owner = *static_cast<Owner*>(p);
                               owner.renderer->drawUiText(*c, clip, owner.text);
                             }};
-  for (const char* text : {"Résumé / עברית / Україна", "עברית", "العربية"}) {
+  for (const char* text : {"Résumé / עברית / Україна", "עברית", "العربية", "אבגדהוזחטיכלמנסעפצקרשת",
+                           "أبجد هوز حطي كلمن سعفص قرشت ثخذ ضظغ"}) {
     const char* segments[] = {text, owner.text};
     const size_t lengths[] = {strlen(text) + 1, strlen(owner.text) + 1};
     renderer.ensureSdCardFontReady(UI_10_FONT_ID, segments, lengths, 2, true, true, 15, true);
@@ -137,6 +177,11 @@ int main(int argc, char** argv) {
       assert(renderer.drawUiScene(sleep));
       const auto blankPixels = display.pixels;
       compareScene(sleep, nullptr, blankPixels);
+      if (argc == 1) {
+        compareChromeBands(renderer, display, messageScene, {}, UINT32_MAX, 1001, nullptr);
+      } else {
+        compareSceneBands(renderer, display, messageScene);
+      }
     }
   }
   std::cout << "Mixed clear/geometry/text/resource scene: full frame == guarded forward and reverse bands in all "

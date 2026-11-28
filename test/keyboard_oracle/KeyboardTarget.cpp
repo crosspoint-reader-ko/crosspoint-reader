@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../panel_reference/BandPaint.h"
+#include "BandComparison.h"
 #include "Trace.h"
 #include "keyboard-layout-bindings.inc"
 #include "legacy_keyboard_wire.h"
@@ -81,7 +82,7 @@ int main() {
   GfxRenderer renderer(display);
   renderer.begin();
   static EpdFont regular(&ubuntu_10_regular), bold(&ubuntu_10_bold);
-  for (int id : {UI_12_FONT_ID, SMALL_FONT_ID}) renderer.insertFont(id, EpdFontFamily(&regular, &bold));
+  for (int id : {UI_10_FONT_ID, UI_12_FONT_ID, SMALL_FONT_ID}) renderer.insertFont(id, EpdFontFamily(&regular, &bold));
   FontDecompressor decompress;
   assert(decompress.init());
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
@@ -163,6 +164,7 @@ int main() {
         assert(renderer.drawUiScene(scene, &paint));
         const auto expected = display.pixels;
         compareBands(scene, expected, orientation);
+        compareChromeBands(renderer, display, scene, paint, 1, 2, "Keyboard");
       }
   unsigned cases = 0;
   for (int orientation = 0; orientation < 4; ++orientation)
@@ -249,7 +251,5 @@ int main() {
             ++cases;
           }
   printf("%u original C++ versus Rust field pixel cases (including 5KB combining marks)\n", cases);
-  puts(
-      "48 keyboard scenes: full frame equals forward and reverse guarded bands, guards and unrelated framebuffer "
-      "unchanged");
+  puts("48 keyboard scenes pass the guarded band differential in both polarities");
 }

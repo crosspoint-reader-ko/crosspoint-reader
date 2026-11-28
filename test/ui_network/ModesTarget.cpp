@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cstdio>
 
+#include "BandComparison.h"
 #include "Trace.h"
 extern "C" uint8_t network_modes_owner_render(uint16_t selected, const XpUiSettingsLayout*,
                                               const XpUiSettingsResources*, const XpUiBuffer*, XpUiScene*);
@@ -168,6 +169,9 @@ int main() {
                       orientation, touch, count, selected, selection);
               return 1;
             }
+            if (!touch && count == 4 && selected == 0 && selection == 0)
+              compareChromeBands(renderer, display, scene, paint, XP_UI_NETWORK_HEADER, XP_UI_NETWORK_FOOTER,
+                                 "File Transfer");
             ++cases;
           }
   printf("%u mode body pixel cases passed\n", cases);

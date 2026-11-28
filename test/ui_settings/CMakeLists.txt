@@ -10,12 +10,18 @@ add_test(NAME ui_settings_rust_policy
 get_target_property(SETTINGS_RENDER_SOURCES UiSceneTarget SOURCES)
 list(REMOVE_ITEM SETTINGS_RENDER_SOURCES UiSceneTarget.cpp)
 list(TRANSFORM SETTINGS_RENDER_SOURCES PREPEND "${REPO_ROOT}/test/text_golden/" REGEX "^[^/]")
-add_executable(SettingsTarget SettingsTarget.cpp ${SETTINGS_RENDER_SOURCES})
-target_include_directories(SettingsTarget PRIVATE ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_rebuild_methods.py ${REPO_ROOT}
+    ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
+  DEPENDS settings_rebuild_methods.py ${REPO_ROOT}/src/activities/settings/SettingsActivity.cpp
+    ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp VERBATIM)
+add_executable(SettingsTarget SettingsTarget.cpp RowsDuringPaint.cpp ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
+  ${SETTINGS_RENDER_SOURCES})
+target_include_directories(SettingsTarget PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
 target_compile_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
-target_link_libraries(SettingsTarget PRIVATE xp_ffi_host)
+target_link_libraries(SettingsTarget PRIVATE ScreenBandChrome xp_ffi_host)
 add_test(NAME ui_settings_pixels COMMAND SettingsTarget)
 
 add_test(NAME ui_settings_ble_bridge COMMAND ${Python3_EXECUTABLE}

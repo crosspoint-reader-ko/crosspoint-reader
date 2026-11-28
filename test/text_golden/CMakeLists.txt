@@ -47,7 +47,7 @@ add_test(NAME TextDrawGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURC
 # Exercise the real font/resource bridge with full-frame and 16-row targets.
 get_target_property(TEXT_GOLDEN_SOURCES TextGolden SOURCES)
 list(REMOVE_ITEM TEXT_GOLDEN_SOURCES TextGolden.cpp)
-add_executable(UiSceneTarget UiSceneTarget.cpp ${TEXT_GOLDEN_SOURCES}
+add_executable(UiSceneTarget UiSceneTarget.cpp ../boot_ui/CrashBands.cpp ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 target_include_directories(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,INCLUDE_DIRECTORIES>
@@ -55,8 +55,47 @@ target_include_directories(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,IN
 target_compile_definitions(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,LINK_OPTIONS>)
-target_link_libraries(UiSceneTarget PRIVATE xp_ffi_host)
+target_link_libraries(UiSceneTarget PRIVATE xp_ffi_host ScreenBandChrome)
 add_test(NAME UiSceneTarget COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ui_scene_target.py $<TARGET_FILE:UiSceneTarget>)
+
+add_executable(BootSplashPixels ../boot_ui/SplashPixels.cpp
+  ${REPO_ROOT}/src/components/BootSplashPresentation.cpp ${TEXT_GOLDEN_SOURCES}
+  ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_include_directories(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+target_compile_definitions(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
+  XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
+target_compile_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
+target_link_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
+target_link_libraries(BootSplashPixels PRIVATE xp_ffi_host)
+add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
+
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
+          ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
+  DEPENDS clock_methods.py ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
+          ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${REPO_ROOT}/src/activities/settings/ClockSettingsActivity.cpp
+          ${REPO_ROOT}/src/components/themes/BaseTheme.cpp VERBATIM)
+add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
+  ${REPO_ROOT}/src/components/PreparedHeader.cpp ${TEXT_GOLDEN_SOURCES}
+  ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_include_directories(ClockRolloverPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
+  $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+target_compile_definitions(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
+  XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
+target_compile_options(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
+target_link_options(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
+target_link_libraries(ClockRolloverPixels PRIVATE xp_ffi_host)
+add_test(NAME ClockRolloverPixels COMMAND ClockRolloverPixels)
+
+add_library(ScreenBandChrome STATIC ChromeFixture.cpp PreviewFixture.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
+  ${REPO_ROOT}/src/components/PreparedHeader.cpp)
+target_include_directories(ScreenBandChrome PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+  ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+target_compile_definitions(ScreenBandChrome PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
+target_compile_options(ScreenBandChrome PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
+target_link_libraries(ScreenBandChrome PRIVATE xp_ffi_host)
 
 set(LIBRARY_HEADER_TEST ${REPO_ROOT}/test/ui_header)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc
@@ -82,6 +121,7 @@ add_test(NAME LibraryHeaderPixels COMMAND ${Python3_EXECUTABLE} ${LIBRARY_HEADER
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}
   DEPENDS status_methods.py ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
+    ${REPO_ROOT}/src/components/PreparedStatusPreview.h
     ${REPO_ROOT}/src/CrossPointSettings.h ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
     ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp ${REPO_ROOT}/src/components/UITheme.cpp
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp VERBATIM)

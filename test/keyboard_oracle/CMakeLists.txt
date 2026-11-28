@@ -20,7 +20,7 @@ target_include_directories(KeyboardTarget PRIVATE ${KEYBOARD_INSTRUMENTED} ${REP
 target_compile_definitions(KeyboardTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
 target_compile_options(KeyboardTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(KeyboardTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
-target_link_libraries(KeyboardTarget PRIVATE xp_ffi_host)
+target_link_libraries(KeyboardTarget PRIVATE ScreenBandChrome xp_ffi_host)
 add_test(NAME keyboard_strip_target COMMAND KeyboardTarget)
 add_custom_command(OUTPUT ${KEYBOARD_INSTRUMENTED}/keyboard-allocation.inc ${KEYBOARD_INSTRUMENTED}/keyboard-arena.inc
  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/allocation_instrument.py ${REPO_ROOT} ${KEYBOARD_INSTRUMENTED}/keyboard-allocation.inc

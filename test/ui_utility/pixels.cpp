@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "BandComparison.h"
 #include "Trace.h"
 #ifdef UI_UTILITY_CANDIDATE
 #include <xp_ui_utility.h>
@@ -280,7 +281,8 @@ static void baselinePopup(ui::GfxRendererTarget& target, bool interval, bool tou
       capsule);
 }
 #ifdef UI_UTILITY_CANDIDATE
-static void candidate(GfxRenderer& r, ui::GfxRendererTarget& target, int kind, int variant, int radius) {
+static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget& target, int kind, int variant,
+                      int radius) {
   XpUiUtilityState s{};
   s.kind = kind;
   s.value = 60;
@@ -359,6 +361,8 @@ static void candidate(GfxRenderer& r, ui::GfxRendererTarget& target, int kind, i
                             static_cast<GfxRenderer*>(p)->drawUiText(*c, clip, label(c->resource));
                         }};
   assert(r.drawUiScene(scene, &paint));
+  if (kind == XP_UI_UTILITY_CONFIRMATION && variant == 0 && radius == 0)
+    compareChromeBands(r, display, scene, paint, UINT32_MAX, 1001, nullptr);
   if (kind == XP_UI_UTILITY_FRONTLIGHT && l.touch) {
     const auto count = scene.interaction_count;
     for (uint16_t index = 0; index < count; ++index) {
@@ -404,7 +408,7 @@ int main(int argc, char** argv) {
           }
 #ifdef UI_UTILITY_CANDIDATE
           else
-            candidate(r, target, kind, variant, radius);
+            candidate(display, r, target, kind, variant, radius);
 #endif
           const std::string name = std::string(argv[2]) + "/" + std::to_string(kind) + "-" +
                                    std::to_string(orientation) + "-" + std::to_string(radius) + "-" +

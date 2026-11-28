@@ -11,6 +11,8 @@
 #include <cassert>
 #include <cstdio>
 
+#include "BandComparison.h"
+#include "ChromeFixture.h"
 #include "Trace.h"
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
@@ -20,6 +22,46 @@ struct Owner {
   ui::GfxRendererTarget& target;
   std::array<ui::ListItem, 12> rows;
 };
+// Keep the original SDK differential below. For each production settings layout also
+// replay a complete scene, including its external header, hints and status preview.
+void testSettingsBands(Owner& owner, HalDisplay& display, XpUiSettingsLayout layout, XpUiSettingsResources rows) {
+  static constexpr const char* names[] = {"Settings",   "KOReader",   "About",       "Bluetooth",        "Remap",
+                                          "Clock",      "Clock sync", "Home button", "Keyboard layouts", "Language",
+                                          "Status bar", "Timezone"};
+  for (uint8_t kind = XP_UI_SETTINGS_ROOT; kind <= XP_UI_SETTINGS_TIMEZONE; ++kind) {
+    layout.kind = kind;
+    layout.list.screen.h = owner.renderer.getScreenHeight();
+    layout.list.area = layout.safe = layout.list.screen;
+    layout.fixed_font = UI_12_FONT_ID;
+    layout.help_font = UI_10_FONT_ID;
+    layout.tab_height = 24;
+    layout.preview_height = 32;
+    layout.side_padding = 10;
+    layout.flags = kind == XP_UI_SETTINGS_REMAP ? 1 : 0;
+    rows.count = kind == XP_UI_SETTINGS_REMAP || kind == XP_UI_SETTINGS_SYNC ? 4 : owner.rows.size();
+    XpUiListState state{}, next{};
+    xp_ui_settings_list_init(&state, 1);
+    XpUiCommand commands[128]{};
+    const XpUiBuffer buffer{commands, nullptr, 128, 0};
+    XpUiScene scene{};
+    XpUiSettingsHits hits{};
+    assert(xp_ui_settings_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
+    const XpUiPaint paint{
+        &owner, nullptr, nullptr, [](void*, uint32_t, uint32_t gen) -> uint8_t { return gen == 1; },
+        [](void* ctx, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
+          auto& owner = *static_cast<Owner*>(ctx);
+          if (c->resource >= 0x80000004u) {
+            paintRemapHint(owner.renderer, *c);
+          } else {
+            const auto& row = owner.rows.at((c->resource - 1) / 4);
+            const auto field = (c->resource - 1) % 4;
+            owner.renderer.drawUiText(*c, clip, field == 0 ? row.label : field == 1 ? row.subtitle : row.value);
+          }
+        }};
+    compareChromeBands(owner.renderer, display, scene, paint, 0x80000001u, 0x80000002u, names[kind]);
+  }
+}
+void testRowsDuringPaint(GfxRenderer&, HalDisplay&);
 int main() {
   HalDisplay display;
   GfxRenderer renderer(display);
@@ -27,12 +69,14 @@ int main() {
   static EpdFont small(&ubuntu_10_regular), smallBold(&ubuntu_10_bold);
   static EpdFont body(&ubuntu_12_regular), bodyBold(&ubuntu_12_bold);
   renderer.insertFont(UI_10_FONT_ID, EpdFontFamily(&small, &smallBold));
+  renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&small, &smallBold));
   renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&body, &bodyBold));
   FontDecompressor decompressor;
   assert(decompressor.init());
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
+  testRowsDuringPaint(renderer, display);
   unsigned cases = 0;
   for (uint8_t kind : {XP_UI_SETTINGS_SECTION, XP_UI_SETTINGS_LANGUAGE})
     for (int orientation = 0; orientation < 4; ++orientation)
@@ -160,6 +204,8 @@ int main() {
                 return 1;
               }
               assert(nav.top == next.top && nav.drawnRows == next.drawn);
+              if (kind == XP_UI_SETTINGS_SECTION && !touch && !smallLabels && selected == 0 && selection == 0)
+                testSettingsBands(owner, display, layout, services);
               ++cases;
             }
   std::printf("%u settings cases match SDK pixels and viewport feedback\n", cases);

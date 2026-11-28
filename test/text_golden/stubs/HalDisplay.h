@@ -45,7 +45,17 @@ class HalDisplay {
   }
   void displayBufferAsync(RefreshMode) {}
   void waitRefreshComplete() {}
-  void drawImage(const uint8_t*, int, int, int, int) {}
+  void drawImage(const uint8_t* bitmap, uint16_t x, uint16_t y, uint16_t width, uint16_t height) {
+    for (int row = 0; row < height && y + row < DISPLAY_HEIGHT; ++row) {
+      for (int col = 0; col < width && x + col < DISPLAY_WIDTH; ++col) {
+        const bool white = bitmap[row * ((width + 7) / 8) + col / 8] & (0x80 >> (col % 8));
+        const int bit = (y + row) * DISPLAY_WIDTH + x + col;
+        auto& value = pixels[bit / 8];
+        const uint8_t mask = 0x80 >> (bit % 8);
+        value = white ? value | mask : value & ~mask;
+      }
+    }
+  }
   void displayGrayscaleBase(RefreshMode, bool) {}
   bool displayGrayscaleBase(GrayscaleMode mode, RefreshMode, bool) { return mode == GrayscaleMode::Absolute; }
   void preconditionGrayscale() {}

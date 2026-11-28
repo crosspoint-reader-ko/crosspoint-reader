@@ -41,7 +41,7 @@ target_include_directories(NetworkModesTarget PRIVATE ${REPO_ROOT}/test/text_gol
 target_compile_definitions(NetworkModesTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
 target_compile_options(NetworkModesTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(NetworkModesTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
-target_link_libraries(NetworkModesTarget PRIVATE xp_ffi_host)
+target_link_libraries(NetworkModesTarget PRIVATE xp_ffi_host ScreenBandChrome)
 add_test(NAME ui_network_modes_pixels COMMAND NetworkModesTarget)
 
 add_test(NAME ui_network_usb_input COMMAND ${Python3_EXECUTABLE}

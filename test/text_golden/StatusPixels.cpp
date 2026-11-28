@@ -18,61 +18,8 @@
 #include <string>
 
 #include "../panel_reference/PageTargetBands.h"
+#include "StatusFixture.inc"
 #include "Trace.h"
-#include "status_spec.inc"
-struct Rect {
-  int x, y, width, height;
-};
-struct ThemeMetrics {
-  int batteryWidth = 15, batteryHeight = 12, statusBarHorizontalMargin = 5, statusBarVerticalMargin = 19,
-      progressBarMarginTop = 1;
-};
-struct UITheme {
-  ThemeMetrics metrics;
-  static UITheme& getInstance() {
-    static UITheme singleton;
-    return singleton;
-  }
-  const ThemeMetrics& getMetrics() const { return metrics; }
-  int getStatusBarHeight();
-  int getProgressBarHeight();
-};
-struct {
-  bool charging = false;
-  bool isUsbConnected() const { return charging; }
-} gpio;
-struct {
-  uint16_t percent = 57;
-  uint16_t getBatteryPercentage() const { return percent; }
-} powerManager;
-struct {
-  bool available = true, valid = true;
-  bool isAvailable() const { return available; }
-  bool formatTime(char* out, size_t n, bool twelve) const {
-    if (valid) snprintf(out, n, "%s", twelve ? "9:41 PM" : "21:41");
-    return valid;
-  }
-} halClock;
-struct BaseTheme {
-  static constexpr int batteryPercentSpacing = 4;
-  virtual ~BaseTheme() = default;
-  virtual uint8_t batteryFillStyle() const { return 0; }
-  static void drawBatteryOutline(const GfxRenderer&, int, int, int, int);
-  static void drawBatteryLightningBolt(const GfxRenderer&, int, int);
-  virtual void fillBatteryIcon(const GfxRenderer&, Rect, uint16_t) const;
-  void drawBatteryLeft(const GfxRenderer&, Rect, bool) const;
-  static void drawStatusBar(GfxRenderer&, float, int, int, std::string, int, int, bool, bool, bool);
-};
-struct LyraTheme : BaseTheme {
-  uint8_t batteryFillStyle() const override { return 1; }
-  void fillBatteryIcon(const GfxRenderer&, Rect, uint16_t) const override;
-};
-static BaseTheme classic;
-static LyraTheme lyra;
-static BaseTheme* active = &classic;
-#define GUI (*active)
-static GfxRenderer* target;
-#include "status_native.inc"
 extern "C" size_t xp_test_live_allocations();
 extern "C" size_t xp_test_allocation_attempts();
 extern "C" void xp_test_fail_allocation_after(size_t);
@@ -127,6 +74,50 @@ static void compare(const std::array<uint8_t, HalDisplay::BUFFER_SIZE>& expected
 int main(int argc, char** argv) {
   Side native(argc > 1 ? argv[1] : nullptr, argc > 2), rust(argc > 1 ? argv[1] : nullptr, argc > 2);
   if (argc == 2) assert(rust.renderer.resolveTextFontId(SMALL_FONT_ID, "한글", EpdFontFamily::REGULAR) == -99);
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    native.orient(orientation);
+    auto& r = native.renderer;
+    auto& spec = SETTINGS.value;
+    spec.showChapterPageCount = spec.showBookProgressPercent = spec.showBattery = spec.showBatteryPercent = true;
+    spec.clockMode = CrossPointSettings::STATUS_BAR_CLOCK_LEFT;
+    spec.progressBarMode = CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS;
+    spec.progressBarHeightPx = 2;
+    SETTINGS.statusBarTitle = CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE;
+    powerManager.change = true;
+    for (bool inverted : {false, true}) {
+      native.display.inverted = inverted;
+      powerManager.samples = gpio.samples = halClock.samples = 0;
+      r.clearScreen();
+      BaseTheme::drawStatusBar(r, 75, 8, 32, tr(STR_EXAMPLE_BOOK), 40, 0, false, false, false);
+      r.drawCenteredText(UI_10_FONT_ID, r.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() - 80,
+                         tr(STR_PREVIEW));
+      auto reference = native.display.pixels;
+      assert(powerManager.samples == 2 && gpio.samples == 1 && halClock.samples == 1);
+      powerManager.samples = gpio.samples = halClock.samples = 0;
+      PreparedStatusPreview preview;
+      r.clearScreen();
+      preview.paint(r);
+      assert(native.display.pixels == reference && preview.batteryPercent == 57 && preview.layoutPercent == 100);
+      constexpr int rows = 17, height = HalDisplay::DISPLAY_HEIGHT, stride = HalDisplay::DISPLAY_WIDTH_BYTES;
+      constexpr int count = (height + rows - 1) / rows;
+      std::array<uint8_t, rows * stride + 2> band;
+      for (int pass = 0; pass < 3; ++pass) {
+        for (int i = 0; i < count; ++i) {
+          const int index = pass == 0 ? i : pass == 1 ? count - i - 1 : i % 2 ? count - 1 - i / 2 : i / 2;
+          int y = index * rows, n = std::min(rows, height - y);
+          band.fill(0xad);
+          r.beginStripTarget(band.data() + 1, y, n);
+          r.clearScreen();
+          preview.paint(r);
+          r.endStripTarget();
+          assert(std::equal(band.begin() + 1, band.begin() + 1 + n * stride, reference.begin() + y * stride));
+          assert(band.front() == 0xad && band[1 + n * stride] == 0xad);
+        }
+      }
+      assert(powerManager.samples == 2 && gpio.samples == 1 && halClock.samples == 1);
+    }
+  }
+  powerManager.change = false;
   size_t test = 0;
   bool unknownProgress = false;
   auto exercise = [&](int orientation, const std::string& title, bool strips, bool scan) {
