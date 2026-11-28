@@ -164,6 +164,24 @@ unsafe fn decompress(
     }
     result != 0
 }
+// The offset scratch is dead before decompression, including its error logger.
+#[inline(never)]
+unsafe fn map_group_offsets(font: &FontData, slot: &mut Slot, groups: &[u16]) {
+    let mut trackers = [0u32; 128];
+    let last = &*font.intervals.add(font.interval_count as usize - 1);
+    let total = last.offset + last.last - last.first + 1;
+    for i in 0..total {
+        let group = *font.glyph_to_group.add(i as usize);
+        let Some(gp) = groups.iter().position(|&g| g == group) else {
+            continue;
+        };
+        let offset = trackers.get_unchecked_mut(gp);
+        if let Some(e) = find_entry(slot, i) {
+            (*slot.entries.add(e)).aligned = *offset;
+        }
+        *offset += aligned_size(&*font.glyph.add(i as usize));
+    }
+}
 unsafe fn find_entry(slot: &Slot, index: u32) -> Option<usize> {
     let (mut left, mut right) = (0i32, i32::from(slot.count) - 1);
     while left <= right {
@@ -388,25 +406,8 @@ impl Cache {
             }
             slot.entries.add(j).write(key);
         }
-        let mut trackers = [0u32; 128];
         if !font.glyph_to_group.is_null() {
-            let last = &*font.intervals.add(font.interval_count as usize - 1);
-            let total = last.offset + last.last - last.first + 1;
-            for i in 0..total {
-                let group = *font.glyph_to_group.add(i as usize);
-                let Some(gp) = groups
-                    .get_unchecked(..group_count)
-                    .iter()
-                    .position(|&g| g == group)
-                else {
-                    continue;
-                };
-                let offset = trackers.get_unchecked_mut(gp);
-                if let Some(e) = find_entry(slot, i) {
-                    (*slot.entries.add(e)).aligned = *offset;
-                }
-                *offset += aligned_size(&*font.glyph.add(i as usize));
-            }
+            map_group_offsets(font, slot, groups.get_unchecked(..group_count));
         } else {
             for &group in groups.get_unchecked(..group_count) {
                 let g = &*font.groups.add(group as usize);
