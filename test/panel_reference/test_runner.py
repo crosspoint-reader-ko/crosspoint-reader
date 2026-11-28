@@ -26,6 +26,9 @@ class RunnerTest(unittest.TestCase):
         stub = patch.object(run.subprocess, "run", side_effect=self.emulate)
         stub.start()
         self.addCleanup(stub.stop)
+        nm = patch.object(run.subprocess, "check_output", side_effect=self.nm)
+        nm.start()
+        self.addCleanup(nm.stop)
         self.a = self.args("first", self.base)
         self.b = self.args("second", self.base)
         self.c = self.args("third", self.tip)
@@ -35,12 +38,18 @@ class RunnerTest(unittest.TestCase):
         stub.start()
         self.addCleanup(stub.stop)
 
-    def make_firmware(self, name):
+    def nm(self, cmd, **kwargs):
+        name, source = cmd[-1].read_text().split()
+        return f"__fbf_source_{source} A 0 \n"
+
+    def make_firmware(self, name, source="1" * 40):
         fw = self.root / name
         fw.mkdir()
-        elf = name.encode()
+        elf = f"{name} {source}".encode()
         (fw / "firmware.elf").write_bytes(elf)
         (fw / "firmware.bin").write_bytes(bytes(0xb0) + hashlib.sha256(elf).digest())
+        if name != "base":
+            run.save(fw / "panel-build.json", {"source": source, "firmware": run.image_hashes(fw)})
         return fw
 
     def args(self, name, firmware):
@@ -90,7 +99,7 @@ class RunnerTest(unittest.TestCase):
         return SimpleNamespace(returncode=0)
 
     def expected(self, a):
-        return run.identity(a.firmware, a.source, a.base)
+        return run.identity(a.firmware, a.source, a.base, a.addr2line)
 
     def capture(self, a):
         run.capture(a, self.expected(a))
@@ -126,6 +135,29 @@ class RunnerTest(unittest.TestCase):
     def test_base_capture_with_expected_candidate_artifacts(self):
         self.capture(self.a)
         self.c.out = self.a.out
+        with self.assertRaisesRegex(ValueError, "capture identity"):
+            self.qualify(self.c)
+
+    def test_fresh_capture_rejects_stale_nonbase(self):
+        self.c.firmware = self.make_firmware("stale", "2" * 40)
+        with self.assertRaisesRegex(ValueError, "build record"):
+            self.capture(self.c)
+        self.assertFalse(self.c.out.exists())
+        # Even an edited build record cannot relabel the source linked into the ELF.
+        run.save(self.c.firmware / "panel-build.json", {"source": self.c.source,
+                                                        "firmware": run.image_hashes(self.c.firmware)})
+        with self.assertRaisesRegex(ValueError, "ELF source"):
+            self.capture(self.c)
+        self.assertFalse(self.c.out.exists())
+
+    def test_candidate_requires_build_record(self):
+        (self.tip / "panel-build.json").unlink()
+        with self.assertRaisesRegex(ValueError, "build record"):
+            self.capture(self.c)
+
+    def test_check_only_substituted_valid_pair(self):
+        self.capture(self.c)
+        self.c.firmware = self.make_firmware("other", self.c.source)
         with self.assertRaisesRegex(ValueError, "capture identity"):
             self.qualify(self.c)
 

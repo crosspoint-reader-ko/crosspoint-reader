@@ -70,16 +70,12 @@ for scenario in settings-popup keyboard reader toolbar image sleep file-transfer
 done
 ```
 
-For a candidate, build with the same visible version label because it appears on the splash and in Settings. Put these lines in `banner.h` outside the reader source tree.
-
-```c
-#undef CROSSPOINT_VERSION
-#define CROSSPOINT_VERSION "2.0.0-dev-serialx/fbf-1-reference-5caf54ee9"
-```
-
-Use `PLATFORMIO_BUILD_FLAGS="-include /absolute/path/to/banner.h" pio run -e default` at the candidate commit. Supply its flash images and ELF in `CANDIDATE_FW` and its full source commit in `CANDIDATE_SOURCE`. Use the checked-in goldens with the recorded tools, or the pair regenerated above when using a different host build of the tools.
+Build the candidate from a clean checkout. The test builder starts a fresh X3 build, fixes the visible version to the base banner, and adds an absolute ELF symbol containing the checked-out commit. The symbol occupies no target memory. After linking, the builder checks the commit again and records the SHA-256 of both outputs in `panel-build.json`. Keep this file with the application and ELF. Capture and check-only both read the artifacts, verify the linked commit with the firmware toolchain's `nm`, and check the ELF digest in the application's ESP-IDF descriptor. Use the checked-in goldens with the recorded tools, or the pair regenerated above for a different host build of the tools.
 
 ```sh
+CANDIDATE_SOURCE=$(git rev-parse HEAD)
+python3 "$ref/build_candidate.py" --out "$RUN/candidate-build" --addr2line "$ADDR2LINE"
+CANDIDATE_FW="$RUN/candidate-build/default"
 mkdir -p "$RUN/candidate"
 for scenario in settings-popup keyboard reader toolbar image sleep file-transfer; do
   panel_run "$scenario" --source "$CANDIDATE_SOURCE" --firmware "$CANDIDATE_FW" --out "$RUN/candidate/$scenario" \
@@ -112,4 +108,4 @@ python3 "$ref/test_wire.py" --cc "${ADDR2LINE%addr2line}gcc" \
   --qemu "$QEMU_SRC/build/qemu-system-riscv32" --plugin "$RUN/plugins/wire.so"
 ```
 
-The positive guest checks the hand-calculated digest. The negative guests trigger a peripheral busy drop, two early CS releases and stale FIFO reuse. Dropped or shortened payloads still issue a refresh and must fail byte comparison. `PanelReferenceReaders` runs the fast Python rejection checks. `ReaderPopupStripOriginRejection` checks that shifting the progress fill to the wrong strip fails the guarded pixel differential. Emulator scenarios and the decoded-image matrix run separately.
+The polling guest checks the hand-calculated digest. The interrupt guest sends one 99-byte row in 64-byte and 35-byte bursts, refills after the first TRANS_DONE interrupt and releases CS after the second. Neither step polls CMD. The observer reads the peripheral USR bit before accepting these operations. A separate guest acknowledges the interrupt prematurely and attempts to refill while USR is still set. The other negative guests trigger a peripheral busy drop, two early CS releases and stale FIFO reuse. Dropped or shortened payloads still issue a refresh and must fail byte comparison. `PanelReferenceReaders` runs the fast Python rejection checks. `ReaderPopupStripOriginRejection` checks that shifting the progress fill to the wrong strip fails the guarded pixel differential. Emulator scenarios and the decoded-image matrix run separately.

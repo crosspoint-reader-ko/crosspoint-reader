@@ -27,20 +27,42 @@ BANNER = "2.0.0-dev-serialx/fbf-1-reference-5caf54ee9"
 PICKER_PNG = "c90d5190ac5d356f8c68ba9200d12f6d9d15a2abc37448220de28e7593ed5f5f"
 
 
-def identity(firmware, source, base):
-    if not re.fullmatch(r"[0-9a-f]{40}", source):
-        raise ValueError("expected the full firmware source commit")
+def image_hashes(firmware):
     hashes = {name: sha(firmware / name) for name in BASE_FIRMWARE}
     # ESP-IDF stores the matching ELF SHA-256 in esp_app_desc_t of an X3 app image.
     with (firmware / "firmware.bin").open("rb") as app:
         app.seek(0xb0)
         if app.read(32).hex() != hashes["firmware.elf"]:
             raise ValueError("application descriptor does not match firmware.elf")
+    return hashes
+
+
+def verify_linked_source(firmware, source, addr2line):
+    prefix = "__fbf_source_"
+    tool = Path(addr2line)
+    nm = tool.with_name(tool.name.removesuffix("addr2line") + "nm")
+    symbols = subprocess.check_output([nm, "-P", "--extern-only", "--defined-only",
+                                       firmware / "firmware.elf"], text=True)
+    tags = [line.split() for line in symbols.splitlines() if line.startswith(prefix)]
+    if len(tags) != 1 or tags[0][:2] != [prefix + source, "A"] or int(tags[0][2], 16) != 0:
+        raise ValueError("capture identity: ELF source symbol disagrees with expected commit")
+
+
+def identity(firmware, source, base, addr2line):
+    if not re.fullmatch(r"[0-9a-f]{40}", source):
+        raise ValueError("expected the full firmware source commit")
+    hashes = image_hashes(firmware)
     if base and (source != BASE_SOURCE or hashes != BASE_FIRMWARE):
         raise ValueError("expected frozen base firmware and source")
     if not base and (hashes == BASE_FIRMWARE or source == BASE_SOURCE):
         raise ValueError("candidate must be independent of the frozen base")
-    return {"source": source, "firmware": hashes}
+    observed = {"source": source, "firmware": hashes}
+    if not base:
+        record = firmware / "panel-build.json"
+        if not record.is_file() or json.loads(record.read_text()) != observed:
+            raise ValueError("capture identity: build record missing or disagrees with source and artifact hashes")
+        verify_linked_source(firmware, source, addr2line)
+    return observed
 
 
 def workload(scenario):
@@ -235,7 +257,7 @@ def capture(a, expected):
 
     start = records(a.out / "emu/run.jsonl")[0]
     validate_launch(start, a)
-    if (identity(a.firmware, a.source, a.base) != expected or sha(a.out / "emu/script.txt") != spec["script_sha256"]
+    if (identity(a.firmware, a.source, a.base, a.addr2line) != expected or sha(a.out / "emu/script.txt") != spec["script_sha256"]
             or inputs != {"tools": tool_hashes(a), "protocol": protocol(), "media": staged_hashes(a.out, start)}):
         raise ValueError("capture inputs changed during execution")
     save(a.out / "capture.json", {**expected, **spec, **inputs, "files": capture_files(a.out, a.scenario)})
@@ -295,7 +317,7 @@ if __name__ == "__main__":
         p.error("--pack-with requires --base")
     if a.base and a.permanent != 1:
         p.error("--base requires the baseline allocation inventory")
-    expected = identity(a.firmware, a.source, a.base)
+    expected = identity(a.firmware, a.source, a.base, a.addr2line)
     if not a.check_only:
         if None in (a.cli, a.qemu, a.wire_plugin, a.heap_plugin):
             p.error("capture requires --cli, --qemu, --wire-plugin and --heap-plugin")

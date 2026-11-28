@@ -15,14 +15,14 @@
     "machine": "x3",
     "rtc": "2026-01-01T09:00:00",
     "sources": {
-      "wire.c": "72c522fdb3ab8ede56aab9c489b0841f7a45df70a7aab0369a541b90663daacc",
+      "wire.c": "8cc51a09edd609621955d5f1152f9256ea512dd568f99b9ccb64287954ec668b",
       "heaptrace.patch": "4b630512589fccfb39e27abf34b183e59d21590f80eca414968cc717c4f3a820"
     }
   },
   "tools": {
     "cli": "af12104e0fcd1c9ee22fd7e1db5c9085cde212f50843975cbcb5973a15fa91f7",
     "qemu": "7b3d85928d792b1a64adcd550f378a34297c2b30516fb7b50586872ee058bad9",
-    "wire_plugin": "f7c95c95f5e1cb1a7031659eb9c0fc20351c70e87cbc7f70228743159100ac44",
+    "wire_plugin": "1d19733dc73e03a0c6f2117e870f140ba8885b7fc1175b691cbf6eb0e13f5977",
     "heap_plugin": "036820c0afe755e353c219a06ef70cfb146c442318111f0520a4579c0c5a7cf4"
   },
   "trace": "keyboard.txt.gz",
