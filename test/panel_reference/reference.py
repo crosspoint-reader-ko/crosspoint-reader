@@ -1,6 +1,7 @@
 """Read a whole-run X3 FIFO trace and reconstruct large heap lifetimes across guest resets."""
 import argparse
 import gzip
+import hashlib
 import json
 import re
 import struct
@@ -49,54 +50,83 @@ def compare(first, second):
     print(f"{len(base) - base.count('RESET')} CS frames equal, {triggers} refresh triggers")
 
 
-def allocations(path, resets, symbolize, panel_bytes=52272):
+def heap_records(path, resets, verify_completion):
+    record = struct.Struct("<HHIIIQ")
+    if not resets or any(a >= b for a, b in zip(resets, resets[1:])):
+        raise ValueError("expected increasing reset timestamps")
+    if verify_completion:
+        receipt = Path(str(path) + ".done").read_text()
+        fields = re.fullmatch(r"HTRC-DONE-1 ([0-9]+) ([0-9a-f]{64}) ([0-9]+) ([0-9]+)\n", receipt)
+        if not fields:
+            raise ValueError("invalid heap completion receipt")
+        count, expected_digest, start, end = fields.groups()
+        count, start, end = int(count), int(start), int(end)
+        if not start <= resets[0] <= resets[-1] <= end:
+            raise ValueError("wire resets outside heap capture")
+    with path.open("rb") as stream:
+        magic = stream.read(8)
+        if magic != b"HTRC\x02\x00\x00\x00":
+            raise ValueError("expected eink-qemu HTRC v2")
+        digest = hashlib.sha256(magic)
+        seen = 0
+        previous = resets[0]
+        while header := stream.read(record.size):
+            if len(header) != record.size:
+                raise ValueError("truncated heap event header")
+            kind, depth, address, size, old, timestamp = record.unpack(header)
+            seen += 1
+            if kind not in (1, 2, 3) or depth > 64:
+                raise ValueError(f"invalid heap event {seen}")
+            frames = stream.read(depth * 4)
+            if len(frames) != depth * 4:
+                raise ValueError("truncated heap stack")
+            if timestamp < previous or (verify_completion and timestamp > end):
+                raise ValueError(f"invalid heap clock at event {seen}")
+            previous = timestamp
+            digest.update(header)
+            digest.update(frames)
+            yield seen, kind, address, size, old, timestamp, struct.unpack("<" + "I" * depth, frames)
+        if verify_completion and (seen != count or digest.hexdigest() != expected_digest):
+            raise ValueError("heap event count or SHA-256 differs from completion receipt")
+
+
+def allocations(path, resets, symbolize, panel_bytes=52272, *, verify_completion=False):
     live = {}
     events = []
-    record = struct.Struct("<HHIIIQ")
     epoch = 0
-    with path.open("rb") as stream:
-        if stream.read(8) != b"HTRC\x02\x00\x00\x00":
-            raise ValueError("expected eink-qemu HTRC v2")
-        for seq in range(1, 1 << 63):
-            header = stream.read(record.size)
-            if not header:
-                break
-            kind, depth, address, size, old, timestamp = record.unpack(header)
-            if kind not in (1, 2, 3) or depth > 64:
-                raise ValueError(f"invalid heap event {seq}")
-            stack = struct.unpack("<" + "I" * depth, stream.read(depth * 4))
-            current = bisect_right(resets, timestamp)
-            if not current or current < epoch:
-                raise ValueError(f"invalid reset clock at event {seq}")
-            if current != epoch:
-                for event in live.values():
-                    event["end"] = "reset"
-                live.clear()
-                epoch = current
-            if kind in (2, 3):
-                previous = live.pop(address if kind == 2 else old, None)
-                if previous:
-                    previous.update(end="free" if kind == 2 else "realloc", end_event=seq)
-            if kind != 2 and address in live:
-                raise ValueError(f"live address reused at event {seq}")
-            # The existing toolbar preserves a full plane in six 8 KB pieces and a tail.
-            # Keep their individual lifetimes as well as every large single allocation.
-            chunk = (kind != 2 and size in (8000, panel_bytes % 8000)
-                     and "GfxRenderer::storeBwBuffer()" in symbolize(stack))
-            if kind != 2 and (chunk or 2 * size >= panel_bytes):
-                frames = symbolize(stack)
-                if chunk:
-                    owner = "B/W backup chunk"
-                elif "freeink::FreeInkDisplay::begin()" in frames:
-                    owner = "panel framebuffer"
-                elif any("xp_core::png::Decoder>::with_scratch" in frame for frame in frames):
-                    owner = "PNG decoder scratch"
-                else:
-                    owner = "other (see allocation stack)"
-                event = dict(epoch=epoch, start_event=seq, size=size, address=hex(address),
-                             stack=frames, owner=owner, end="live-at-end")
-                events.append(event)
-                live[address] = event
+    for seq, kind, address, size, old, timestamp, stack in heap_records(path, resets, verify_completion):
+        current = bisect_right(resets, timestamp)
+        if current > epoch + 1:
+            raise ValueError(f"missing heap epoch before event {seq}")
+        if current != epoch:
+            for event in live.values():
+                event["end"] = "reset"
+            live.clear()
+            epoch = current
+        if kind in (2, 3):
+            previous = live.pop(address if kind == 2 else old, None)
+            if previous:
+                previous.update(end="free" if kind == 2 else "realloc", end_event=seq)
+        if kind != 2 and address in live:
+            raise ValueError(f"live address reused at event {seq}")
+        # The existing toolbar preserves a full plane in six 8 KB pieces and a tail.
+        # Keep their individual lifetimes as well as every large single allocation.
+        chunk = (kind != 2 and size in (8000, panel_bytes % 8000)
+                 and "GfxRenderer::storeBwBuffer()" in symbolize(stack))
+        if kind != 2 and (chunk or 2 * size >= panel_bytes):
+            frames = symbolize(stack)
+            if chunk:
+                owner = "B/W backup chunk"
+            elif "freeink::FreeInkDisplay::begin()" in frames:
+                owner = "panel framebuffer"
+            elif any("xp_core::png::Decoder>::with_scratch" in frame for frame in frames):
+                owner = "PNG decoder scratch"
+            else:
+                owner = "other (see allocation stack)"
+            event = dict(epoch=epoch, start_event=seq, size=size, address=hex(address),
+                         stack=frames, owner=owner, end="live-at-end")
+            events.append(event)
+            live[address] = event
     if epoch != len(resets):
         raise ValueError("heap trace did not span all resets")
     return events
@@ -134,7 +164,7 @@ def main():
         cmd = [args.addr2line, "-fCe", args.elf, *(hex(pc - 1) for pc in stack)]
         return subprocess.check_output(cmd, text=True).splitlines()[::2]
 
-    events = allocations(args.events, resets, symbolize)
+    events = allocations(args.events, resets, symbolize, verify_completion=True)
     print(json.dumps(events, indent=2))
     for epoch in range(1, len(resets) + 1):
         permanent = [e for e in events if e["epoch"] == epoch and e["end"] in ("reset", "live-at-end")]
