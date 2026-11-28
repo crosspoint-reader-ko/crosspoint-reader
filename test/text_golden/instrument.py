@@ -32,4 +32,20 @@ if header.count(anchor) != 1:
 header = header.replace(anchor, ' public:\n' + anchor + '\n private:')
 (out / 'GfxRenderer.h').write_text(header)
 
-(out / "RustUiRenderer.cpp").write_text((root / "lib/GfxRenderer/RustUiRenderer.cpp").read_text())
+source = (root / "lib/GfxRenderer/RustUiRenderer.cpp").read_text()
+anchor = "  return xp_ui_render(&scene, &target, &paint, resources) != 0;"
+assert source.count(anchor) == 1
+source = source.replace(anchor, """
+#ifdef BOOT_OWNER_PIXELS
+  if (rejectSplashTarget(target)) return false;
+#endif
+""" + anchor)
+anchor = "#include <Memory.h>"
+assert source.count(anchor) == 1
+source = source.replace(anchor, anchor + """
+#ifdef BOOT_OWNER_PIXELS
+#define makeUniqueNoThrow allocateSplash
+#define memcmp compareSplash
+#endif
+""")
+(out / "RustUiRenderer.cpp").write_text('#ifdef BOOT_OWNER_PIXELS\n#include "SplashFaults.h"\n#endif\n' + source)

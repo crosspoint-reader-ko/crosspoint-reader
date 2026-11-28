@@ -20,13 +20,7 @@ extern "C" uint8_t xp_app_test_message_commands(XpUiRect screen, int32_t font, u
                                                 int32_t width, int32_t height, XpUiCommand* out);
 extern "C" uint8_t xp_app_test_scene_paint(const XpUiScene*, const XpUiPaint*);
 void testCrashBands(GfxRenderer&, HalDisplay&);
-static GfxRenderer* currentRenderer;
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* services) {
-  assert(currentRenderer && services);
-  currentRenderer->pageTarget(*out, false);
-  *services = currentRenderer->uiPaint();
-  return currentRenderer->getFontCacheManager() != nullptr;
-}
+void setOwnerTestRenderer(GfxRenderer&);
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
@@ -58,7 +52,7 @@ int main(int argc, char** argv) {
   HalDisplay display;
   GfxRenderer renderer(display);
   renderer.begin();
-  currentRenderer = &renderer;
+  setOwnerTestRenderer(renderer);
   // Use the ASCII interval of the primary in the SD fixtures so the real fallback path is exercised.
   auto primary = ubuntu_10_regular;
   if (argc > 1) primary.intervalCount = 1;

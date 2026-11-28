@@ -12,9 +12,29 @@
 
 namespace preview_fixture {
 #include "StatusFixture.inc"
+namespace legacy {
+#include "LegacyStatus.inc"
+}
+static void configure() {
+  auto& spec = SETTINGS.value;
+  spec.showChapterPageCount = spec.showBookProgressPercent = spec.showBattery = spec.showBatteryPercent = true;
+  spec.clockMode = CrossPointSettings::STATUS_BAR_CLOCK_LEFT;
+  spec.progressBarMode = CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS;
+  spec.progressBarHeightPx = 2;
+  SETTINGS.statusBarTitle = CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE;
+}
+}  // namespace preview_fixture
+
+std::function<void(GfxRenderer&)> makePreviewPainter() {
+  preview_fixture::configure();
+  return [preview = preview_fixture::PreparedStatusPreview{}](GfxRenderer& r) mutable { preview.paint(r); };
 }
 
-void withPreviewFixture(const std::function<void(const std::function<void(GfxRenderer&)>&)>& run) {
-  preview_fixture::PreparedStatusPreview preview;
-  run([&](GfxRenderer& renderer) { preview.paint(renderer); });
+void paintLegacyPreview(GfxRenderer& renderer) {
+  preview_fixture::configure();
+  auto& theme = preview_fixture::UITheme::getInstance();
+  const auto height = theme.getMetrics().buttonHintsHeight;
+  preview_fixture::legacy::drawStatusBar(renderer, 75, 8, 32, "STR_EXAMPLE_BOOK", height, 0, false, false, false);
+  renderer.drawCenteredText(UI_10_FONT_ID, renderer.getScreenHeight() - theme.getStatusBarHeight() - height - 40,
+                            "STR_PREVIEW");
 }

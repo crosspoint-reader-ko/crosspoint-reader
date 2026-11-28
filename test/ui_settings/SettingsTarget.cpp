@@ -28,7 +28,16 @@ void testSettingsBands(Owner& owner, HalDisplay& display, XpUiSettingsLayout lay
   static constexpr const char* names[] = {"Settings",   "KOReader",   "About",       "Bluetooth",        "Remap",
                                           "Clock",      "Clock sync", "Home button", "Keyboard layouts", "Language",
                                           "Status bar", "Timezone"};
+  const auto listRows = owner.rows;
   for (uint8_t kind = XP_UI_SETTINGS_ROOT; kind <= XP_UI_SETTINGS_TIMEZONE; ++kind) {
+    owner.rows = listRows;
+    if (kind == XP_UI_SETTINGS_REMAP || kind == XP_UI_SETTINGS_SYNC) {
+      for (auto& row : owner.rows) {
+        row.value = "Assigned";
+        row.subtitle = nullptr;
+        row.toggle = false;
+      }
+    }
     layout.kind = kind;
     layout.list.screen.h = owner.renderer.getScreenHeight();
     layout.list.area = layout.safe = layout.list.screen;
@@ -58,7 +67,8 @@ void testSettingsBands(Owner& owner, HalDisplay& display, XpUiSettingsLayout lay
             owner.renderer.drawUiText(*c, clip, field == 0 ? row.label : field == 1 ? row.subtitle : row.value);
           }
         }};
-    compareChromeBands(owner.renderer, display, scene, paint, 0x80000001u, 0x80000002u, names[kind]);
+    compareChromeBands(owner.renderer, display, scene, paint, 0x80000001u, 0x80000002u, names[kind], false, kind,
+                       &rows);
   }
 }
 void testRowsDuringPaint(GfxRenderer&, HalDisplay&);

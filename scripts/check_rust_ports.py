@@ -31,19 +31,25 @@ OWNERS = {
 }
 
 
-def policy(path):
-    result = defaultdict(dict)
+def policy(path, result=None):
+    if result is None:
+        result = defaultdict(dict)
     for number, line in enumerate(path.read_text().splitlines(), 1):
         value, _, reason = line.partition("#")
         words = value.split()
         if not words:
             continue
         kind, key, *rest = words
+        if kind == "owned":
+            if len(rest) != 2:
+                raise ValueError(f"{path}:{number}: expected owned root target owner")
+            key, rest = (key, rest[0]), rest[1:]
         if (
             kind
             not in {
                 "table",
                 "physical",
+                "owned",
                 "callback",
                 "import",
                 "patch",
@@ -501,7 +507,7 @@ def analyse(native, rust, config, headers):
     return paths, groups, errors
 
 
-def compare(paths, lock, config):
+def compare(paths, lock, config, release_lock=None):
     errors = []
     for pair in sorted(paths.keys() - lock):
         errors.append(
@@ -516,9 +522,22 @@ def compare(paths, lock, config):
     owners = Counter()
     classes = Counter()
     used_owners = set()
-    for root, symbol in paths:
+    for pair in paths:
+        root, symbol = pair
+        if pair in config["owned"]:
+            if symbol in config["physical"].get(root, []):
+                errors.append(f"{root} -> {symbol}: duplicate exact ownership")
+            classes["owned"] += 1
+            owners[config["owned"][pair][0]] += 1
+            continue
         if symbol in config["physical"].get(root, []):
             classes["physical"] += 1
+            continue
+        if release_lock is not None and pair not in release_lock:
+            errors.append(
+                f"{root} -> {symbol}: comparison-only re-entry needs an exact owner"
+            )
+            classes["unowned"] += 1
             continue
         matches = [
             (kind, entries[root][0])
@@ -535,6 +554,8 @@ def compare(paths, lock, config):
             used_owners.add(root)
             owners[owner] += 1
             classes[kind] += 1
+    for root, symbol in sorted(config["owned"].keys() - paths.keys()):
+        errors.append(f"{root} -> {symbol}: stale exact owner")
     for kind in OWNERS:
         errors += [
             f"{root}: stale {kind} owner"
@@ -593,10 +614,17 @@ def main():
         "--dynamic-lock", type=Path, default=HERE / "rust_ports/dynamic.lock"
     )
     parser.add_argument("--write-dynamic-lock", type=Path)
+    parser.add_argument(
+        "--fbf-compare",
+        action="store_true",
+        help="check the X3 comparison build with its additional policy and port rows",
+    )
     args = parser.parse_args()
     started = time.monotonic()
     try:
         config = policy(args.policy)
+        if args.fbf_compare:
+            policy(HERE / "rust_ports/fbf-compare.policy", config)
         files = object_files(args.build_dir)
         archives = list(args.build_dir.glob("rust/*/release/firmware/libxp_ffi.a"))
         if not files or len(archives) != 1:
@@ -692,11 +720,19 @@ def main():
             for line in args.lock.read_text().splitlines()
             if line.strip() and not line.startswith("#")
         }
-        differences, summary = compare(paths, lock, config)
+        release_lock = lock if args.fbf_compare else None
+        if args.fbf_compare:
+            extra = HERE / "rust_ports/fbf-compare.lock"
+            extra_pairs = {tuple(row.split()) for row in extra.read_text().splitlines()}
+            if overlap := lock & extra_pairs:
+                raise ValueError(f"comparison lock duplicates release pairs: {sorted(overlap)}")
+            lock = lock | extra_pairs
+        differences, summary = compare(paths, lock, config, release_lock)
         errors += differences
         if args.write_lock:
+            rows = paths.keys() - release_lock if args.fbf_compare else paths.keys()
             args.write_lock.write_text(
-                "".join(f"{root} {symbol}\n" for root, symbol in sorted(paths))
+                "".join(f"{root} {symbol}\n" for root, symbol in sorted(rows))
             )
         if args.write_dynamic_lock:
             args.write_dynamic_lock.write_text(

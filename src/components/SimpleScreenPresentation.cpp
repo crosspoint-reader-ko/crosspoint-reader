@@ -126,9 +126,8 @@ bool SimpleScreenPresentation::paintBuffered() {
   buffered = true;
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
   while (nextComparisonBand()) {
-    XpPageTarget page{};
-    renderer.pageTarget(page);
-    if (!paintBand(page.glyphs)) break;
+    // nextComparisonBand has already bound and admitted this target.
+    if (!renderer.drawUiScene(scene, &bindings)) break;
   }
   endComparison();
 #endif
@@ -240,6 +239,7 @@ bool SimpleScreenPresentation::nextComparisonBand() {
       return false;
     }
     previousRow += comparisonRows;
+    ++comparedBands;
   }
   if (previousRow >= target.height) return false;
   comparisonRows = std::min<int32_t>(rows, target.height - previousRow);
@@ -251,8 +251,11 @@ bool SimpleScreenPresentation::nextComparisonBand() {
 void SimpleScreenPresentation::endComparison() {
   if (!comparisonBand) return;
   renderer.endStripTarget();
-  if (previousRow != display.getDisplayHeight())
+  if (previousRow == display.getDisplayHeight()) {
+    LOG_INF("FBF", "Compared bands=%u rows=%d last=%d", comparedBands, previousRow, comparisonRows);
+  } else {
     LOG_ERR("FBF", "Simple-screen comparison failed at row %d", previousRow);
+  }
 }
 
 uint8_t xp_native_simple_next_band(void* context) {

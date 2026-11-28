@@ -10,7 +10,7 @@ theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
 clock = (root / "src/activities/settings/ClockSettingsActivity.cpp").read_text()
 parts = []
 for signature in ("int BaseTheme::headerStatusInset(", "void BaseTheme::applyHeaderStatus(",
-                  "freeink::ui::Rect BaseTheme::headerBand(", "static freeink::ui::Rect configureHeader(", "freeink::ui::Rect BaseTheme::prepareHeader("):
+                  "freeink::ui::Rect BaseTheme::headerBand(", "static inline freeink::ui::Rect configureHeader(", "freeink::ui::Rect BaseTheme::prepareHeader("):
     parts.append(definition(theme, signature))
 parts += [definition(theme, "void BaseTheme::drawHintLabel(").replace("BaseTheme::", ""),
           definition(theme, "void BaseTheme::drawButtonHints(").replace("BaseTheme::drawButtonHints", "drawBaseHints").replace(") const {", ") {")]
@@ -25,4 +25,41 @@ components = root / "src/components"
 header = (components / "SimpleScreenPresentation.h").read_text()
 source = (components / "SimpleScreenPresentation.cpp").read_text()
 methods = source[source.index("SimpleScreenPresentation::SimpleScreenPresentation("):source.index("#if FREEINK_DEVICE_X3\n#include <I18n.h>")]
-output.with_name("presentation_methods.inc").write_text(definition(header, "class SimpleScreenPresentation {") + ";\n" + methods)
+output.with_name("presentation_methods.inc").write_text(definition(header, "class SimpleScreenPresentation {").replace("std::unique_ptr<", "Tracked<") + ";\n" + methods)
+
+# The tests inject allocation and comparison faults at the leaves of the live
+# owner methods. The renderer and panel use the current fixture's hardware.
+owner = source[source.index("namespace {", source.index("extern MappedInputManager")):]
+owner = owner[:owner.rindex("#endif")]
+owner = owner.replace("makeUniqueNoThrow<RustScreenPresentation>(renderer,", "makeUniqueNoThrow<RustScreenPresentation>(*fixtureRenderer,")
+for sig in ("void* xp_native_simple_screen", "void xp_native_simple_chrome", "void xp_native_simple_release",
+            "uint8_t xp_native_simple_next_band"):
+    owner = owner.replace(sig, 'extern "C" ' + sig)
+owner = owner.replace("delete presentation;", "RecordedDelete<RustScreenPresentation>{}(presentation);")
+activities = root / "src/activities"
+adapter = (activities / "RustActivityAdapter.cpp").read_text()
+publication = "\n".join(definition(adapter, sig) for sig in (
+    "void RustActivityAdapter::finishPaintedScene(", "void RustActivityAdapter::publishRustScene(",
+    "void RustActivityAdapter::rejectRustScene("))
+owner += "\n" + publication + "\n" + "\n".join(definition(adapter, sig) for sig in (
+    "bool RustActivityAdapter::paintRustScene(", "void RustActivityAdapter::render("))
+owner += "\n" + definition((activities / "settings/SettingsUiActivity.cpp").read_text(),
+                           "void SettingsUiActivity::render(")
+owner += "\n" + definition((activities / "boot_sleep/BootUiActivity.cpp").read_text(), "const char* BootUiActivity::resourceText(")
+owner += "\n" + definition((activities / "boot_sleep/BootUiActivity.cpp").read_text(),
+                           "bool BootUiActivity::paintBootViewInto(")
+output.with_name("simple_owners.inc").write_text(owner)
+boot = (activities / "boot_sleep/BootActivity.cpp").read_text()
+output.with_name("splash_owner.inc").write_text(
+    publication + "\n" + definition(boot, "void BootActivity::onEnter(") + "\n" + definition(boot, "void BootActivity::paintSplash("))
+
+
+sys.path.insert(0, str(root / "test/keyboard_oracle"))
+from layout_instrument import bindings
+keys = (activities / "util/KeyboardEntryActivity.cpp").read_text()
+key_method = definition(keys, "void KeyboardEntryActivity::paintKey(")
+side_hints = definition(theme, "void BaseTheme::drawSideButtonHints(")
+side_hints = side_hints.replace("BaseTheme::drawSideButtonHints", "drawSideButtonHints").replace(") const {", ") {")
+side_hints = side_hints.replace("gpio.hasTouch()", "false").replace("gpio.hasEdgeSideButtons()", "true")
+output.with_name("app_keyboard.inc").write_text(
+    bindings(root) + "\n" + key_method + "\n" + side_hints + "\n")

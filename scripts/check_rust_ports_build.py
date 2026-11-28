@@ -9,7 +9,8 @@ env = globals()["env"]
 
 # A cold Arduino core build does not compile the firmware objects. PioArduino
 # starts a separate firmware pass after the core build completes.
-if env.subst("$PIOENV") == "default" and env.subst("$ARDUINO_LIB_COMPILE_FLAG") != "Build":
+compare = env.get("XP_SIMPLE_BAND_COMPARE", False)
+if (env.subst("$PIOENV") == "default" or compare) and env.subst("$ARDUINO_LIB_COMPILE_FLAG") != "Build":
     project = Path(env.subst("$PROJECT_DIR"))
     mode = env.GetProjectOption("custom_rust_ports", "enforce")
     if mode not in {"report", "enforce"}:
@@ -39,6 +40,8 @@ if env.subst("$PIOENV") == "default" and env.subst("$ARDUINO_LIB_COMPILE_FLAG") 
         ]
         if mode == "report":
             command.append("--report")
+        if compare:
+            command.append("--fbf-compare")
         return subprocess.call(command, cwd=project)
 
     program = env.File("$BUILD_DIR/${PROGNAME}.elf")
@@ -56,6 +59,7 @@ if env.subst("$PIOENV") == "default" and env.subst("$ARDUINO_LIB_COMPILE_FLAG") 
             str(policy),
             str(lock),
             str(dynamic_lock),
+            *([str(policy.with_name("fbf-compare.policy")), str(lock.with_name("fbf-compare.lock"))] if compare else []),
             env.Value(mode),
             str(project / "scripts/check_rust_ports_build.py"),
         ],

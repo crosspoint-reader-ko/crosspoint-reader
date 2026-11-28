@@ -1,6 +1,18 @@
 //! Scene admission policy. Callers hold their model lock and own cancellation.
 use crate::model::{Input, TOUCH_HELD, TOUCH_PRESSED};
 
+#[cfg(all(feature = "host-publish-observer", not(target_os = "none")))]
+mod observer {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    pub(super) static PUBLICATIONS: AtomicUsize = AtomicUsize::new(0);
+
+    #[no_mangle]
+    pub extern "C" fn xp_test_scene_publications() -> usize {
+        PUBLICATIONS.load(Ordering::Relaxed)
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct SceneGate {
@@ -42,6 +54,8 @@ impl SceneGate {
             return Publication::Stale;
         }
         self.failed = 0;
+        #[cfg(all(feature = "host-publish-observer", not(target_os = "none")))]
+        observer::PUBLICATIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         Publication::Current
     }
 

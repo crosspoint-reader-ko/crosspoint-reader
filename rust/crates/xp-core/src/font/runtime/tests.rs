@@ -748,6 +748,32 @@ fn screen_capture_releases_scan_after_capacity_and_residency_failures() {
     let io = physical();
     assert!(cache.begin_screen());
     assert!(!cache.begin_screen());
+    unsafe {
+        for id in 1..=4 {
+            cache.record_resolved(id, b"A", 0, &io);
+        }
+        let mut admitted = Vec::new();
+        assert!(cache.seal_screen(|id, _| {
+            admitted.push(id);
+            true
+        }));
+        admitted.sort_unstable();
+        assert_eq!(admitted, [1, 2, 3, 4]);
+        cache.end_screen();
+        assert!(cache.begin_screen());
+        for id in 1..=5 {
+            cache.record_resolved(id, b"A", 0, &io);
+        }
+        admitted.clear();
+        assert!(!cache.seal_screen(|id, _| {
+            admitted.push(id);
+            true
+        }));
+        assert!(admitted.is_empty());
+    }
+    assert!(!cache.screen_resident());
+    cache.end_screen();
+    assert!(cache.begin_screen());
     let text: String = (0x400..0x602).filter_map(char::from_u32).collect();
     unsafe {
         cache.record_resolved(1, text.as_bytes(), 0, &io);

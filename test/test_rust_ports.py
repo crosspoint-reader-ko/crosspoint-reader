@@ -2,6 +2,7 @@
 """Exercise the port gate using recorded GNU text, independent of host object format."""
 
 import copy
+from collections import defaultdict
 import importlib.util
 import runpy
 import tempfile
@@ -19,11 +20,15 @@ FIXTURE = ROOT / "test/fixtures/rust_ports"
 
 
 class HookEnvironment:
-    def __init__(self, mode="enforce", profile="default", core_compile="Inactive"):
+    def __init__(self, mode="enforce", profile="default", core_compile="Inactive", compare=False):
         self.mode, self.profile = mode, profile
         self.core_compile = core_compile
+        self.variables = {"XP_SIMPLE_BAND_COMPARE": compare}
         self.dependencies, self.actions = [], []
         self.always, self.required, self.aliases = [], [], []
+
+    def get(self, name, default):
+        return self.variables.get(name, default)
 
     def subst(self, name):
         return {
@@ -109,6 +114,46 @@ class PortTests(unittest.TestCase):
         self.lock.add(("Reader.bidi", "removed_export"))
         self.assertTrue(
             any("stale Reader.bidi -> removed_export" in e for e in self.run_check()[0])
+        )
+
+    def test_comparison_lock_refresh_cannot_defer_a_new_target(self):
+        root = "Legacy.create"
+        old = (root, "existing")
+        new = (root, "introduced")
+        paths = {old: ["factory", "existing"], new: ["factory", "introduced"]}
+        config = defaultdict(dict)
+        config["deferred"][root] = ["R7"]
+        refreshed = set(paths)
+        errors, _ = ports.compare(paths, refreshed, config, {old})
+        self.assertEqual(
+            errors, ["Legacy.create -> introduced: comparison-only re-entry needs an exact owner"]
+        )
+        config["owned"][new] = ["font_runtime"]
+        errors, summary = ports.compare(paths, refreshed, config, {old})
+        self.assertEqual(errors, [])
+        self.assertIn("'owned': 1", summary)
+        self.assertIn("'deferred': 1", summary)
+
+    def test_every_comparison_root_needs_its_own_exact_destination(self):
+        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy")
+        pairs = config["owned"].keys()
+        paths = {pair: list(pair) for pair in pairs}
+        for root in sorted({root for root, _ in pairs}):
+            with self.subTest(root=root):
+                changed = paths | {(root, "unreviewed"): [root, "unreviewed"]}
+                errors, _ = ports.compare(changed, set(changed), config, set())
+                self.assertEqual(
+                    errors, [f"{root} -> unreviewed: comparison-only re-entry needs an exact owner"]
+                )
+
+    def test_missing_comparison_endpoint_retires_its_contract(self):
+        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy")
+        paths = {pair: list(pair) for pair in config["owned"]}
+        retired = ("xp_native_simple_chrome", "xp_sd_font_prewarm")
+        del paths[retired]
+        errors, _ = ports.compare(paths, set(paths), config, set())
+        self.assertEqual(
+            errors, ["xp_native_simple_chrome -> xp_sd_font_prewarm: stale exact owner"]
         )
 
     def test_table_size_mismatch_fails(self):
@@ -245,6 +290,18 @@ class PortTests(unittest.TestCase):
             command = call.call_args.args[0]
             self.assertTrue(all(isinstance(part, str) for part in command), command)
             self.assertEqual("--report" in command, mode == "report")
+
+    def test_diagnostic_hook_checks_the_additional_contracts(self):
+        env = HookEnvironment(profile="fbf3_compare", compare=True)
+        runpy.run_path(
+            str(ROOT / "scripts/check_rust_ports_build.py"),
+            init_globals={"env": env, "Import": lambda name: None},
+        )
+        for name in ("fbf-compare.policy", "fbf-compare.lock"):
+            self.assertIn(str(ROOT / "scripts/rust_ports" / name), env.dependencies)
+        with mock.patch("subprocess.call", return_value=1) as call:
+            self.assertEqual(env.actions[0]([], [], env), 1)
+        self.assertIn("--fbf-compare", call.call_args.args[0])
 
     def test_hook_skips_other_boards(self):
         env = HookEnvironment(profile="x4pro")

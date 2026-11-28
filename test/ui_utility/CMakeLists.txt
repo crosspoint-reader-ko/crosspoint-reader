@@ -12,7 +12,7 @@ target_include_directories(UiUtilityPixels PRIVATE $<TARGET_PROPERTY:TextGolden,
 target_compile_definitions(UiUtilityPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(UiUtilityPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(UiUtilityPixels PRIVATE $<TARGET_PROPERTY:TextGolden,LINK_OPTIONS>)
-target_link_libraries(UiUtilityPixels PRIVATE xp_ffi_host ScreenBandChrome)
+target_link_libraries(UiUtilityPixels PRIVATE simple_compare_host ScreenBandChrome)
 
 add_dependencies(UiUtilityPixels TextGolden)
 add_test(NAME ui_utility_cpp_pixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pixels.py $<TARGET_FILE:UiUtilityPixels> cpp)

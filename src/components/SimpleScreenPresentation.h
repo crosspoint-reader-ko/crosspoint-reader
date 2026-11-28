@@ -14,6 +14,8 @@ struct PreparedStatusPreview;
 
 class SimpleScreenPresentation {
  public:
+  enum class Result { Unavailable, Painted, Rejected };
+
   struct Footer {
     const void* owner;
     MappedInputManager::Labels (*labels)(const void*);
@@ -44,6 +46,7 @@ class SimpleScreenPresentation {
   uint8_t* reference = nullptr;
   int previousRow = 0;
   int comparisonRows = 0;
+  unsigned comparedBands = 0;
 #endif
   static uint8_t valid(void*, uint32_t, uint32_t);
   static void paintResource(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect);

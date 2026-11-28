@@ -150,23 +150,31 @@ bool BootUiActivity::paintBootViewInto(const XpUiBootView view, const XpUiRefres
       }};
   bool result = xp_ui_boot_view(&layout, &metrics, &buffer, &scene);
   if (result) {
-#if FREEINK_DEVICE_X3
+#if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
     if (view == XP_UI_BOOT_CRASH && display.getController() == HalDisplay::Controller::UC8253) {
-      bool prepared;
-      {
+      using Result = SimpleScreenPresentation::Result;
+      // A refused capture must release its stack before the ordinary header draws.
+      const auto compare = [&]() __attribute__((noinline)) {
         SimpleScreenPresentation frame(renderer, scene, rustResources(), XP_UI_BOOT_HEADER, XP_UI_BOOT_HINTS,
                                        {&mappedInput, [](const void* owner) {
                                           return static_cast<const MappedInputManager*>(owner)->mapLabels(tr(STR_BACK),
                                                                                                           "", "", "");
                                         }});
         frame.useSceneChromeClip();
-        prepared = frame.prepareHeader(tr(STR_CRASH_TITLE), nullptr, false);
-        if (prepared) result = frame.paintBuffered();
+        if (!frame.prepareHeader(tr(STR_CRASH_TITLE), nullptr, false)) return Result::Unavailable;
+        return frame.paintBuffered() ? Result::Painted : Result::Rejected;
+      };
+      switch (compare()) {
+        case Result::Unavailable:
+          result = paintRustScene(scene);
+          break;
+        case Result::Painted:
+          finishPaintedScene(scene, true);
+          break;
+        case Result::Rejected:
+          result = false;
+          break;
       }
-      if (!prepared)
-        result = paintRustScene(scene);
-      else if (result)
-        finishPaintedScene(scene, true);
     } else
 #endif
     {

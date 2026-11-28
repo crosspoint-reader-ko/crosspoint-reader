@@ -33,11 +33,23 @@ pub(super) unsafe fn simple_screen(
     scene: &SceneView,
     resources: &Paint,
 ) -> u8 {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(
+        feature = "simple-band-compare",
+        any(
+            all(feature = "display-uc8253", target_os = "none"),
+            feature = "app-test"
+        )
+    ))]
     if let Some(result) = unsafe { simple::try_paint(screen, keyboard_title, scene, resources) } {
         return result;
     }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(
+        feature = "simple-band-compare",
+        any(
+            all(feature = "display-uc8253", target_os = "none"),
+            feature = "app-test"
+        )
+    )))]
     let _ = (screen, keyboard_title);
     unsafe { paint(services, scene, resources) }
 }
@@ -71,5 +83,32 @@ pub unsafe extern "C" fn xp_app_test_scene_paint(
     unsafe { paint_current(scene, resources) }
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "app-test", feature = "simple-band-compare"))]
+#[no_mangle]
+/// # Safety
+/// All pointers must refer to the same live owner for the entire synchronous paint.
+pub unsafe extern "C" fn xp_app_test_simple_screen(
+    services: *const abi::Resources,
+    screen: u8,
+    title: *const u8,
+    scene: *const SceneView,
+    resources: *const Paint,
+) -> u8 {
+    let screen = match screen {
+        0 => SimpleScreen::Keyboard,
+        1 => SimpleScreen::SettingsRoot,
+        2 => SimpleScreen::NetworkModes,
+        3 => SimpleScreen::Dialog,
+        _ => return 0,
+    };
+    unsafe { simple_screen(&*services, screen, title, &*scene, &*resources) }
+}
+
+#[cfg(all(
+    feature = "simple-band-compare",
+    any(
+        all(feature = "display-uc8253", target_os = "none"),
+        feature = "app-test"
+    )
+))]
 mod simple;

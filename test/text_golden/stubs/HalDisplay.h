@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstdio>
 
 #include "Arduino.h"
 #ifndef TEST_DISPLAY_WIDTH
@@ -14,6 +15,11 @@ class HalDisplay {
   static constexpr uint16_t DISPLAY_WIDTH = TEST_DISPLAY_WIDTH, DISPLAY_HEIGHT = TEST_DISPLAY_HEIGHT,
                             DISPLAY_WIDTH_BYTES = TEST_DISPLAY_WIDTH / 8;
   static constexpr uint32_t BUFFER_SIZE = DISPLAY_WIDTH_BYTES * DISPLAY_HEIGHT;
+  enum class Controller { UC8253, Other };
+  Controller controller = Controller::UC8253;
+  Controller getController() const { return controller; }
+  unsigned refreshes = 0;
+  const uint8_t* expectedAtRefresh = nullptr;
   enum RefreshMode { FULL_REFRESH, HALF_REFRESH, FAST_REFRESH };
   enum class GrayscaleMode { Overlay, Absolute };
   enum class GrayscaleBase { Combined };
@@ -39,6 +45,11 @@ class HalDisplay {
   bool supportsAsyncRefresh() const { return false; }
   GrayscaleCapabilities grayscaleCapabilities(GrayscaleMode) const { return {}; }
   void displayBuffer(RefreshMode, bool = false) {
+    if (expectedAtRefresh && std::memcmp(expectedAtRefresh, pixels.data(), pixels.size())) {
+      std::fputs("owner differential failed: displayed frame bytes\n", stderr);
+      std::exit(1);
+    }
+    ++refreshes;
 #ifdef TEST_DISPLAY_CALLBACK
     testDisplayCallback();
 #endif

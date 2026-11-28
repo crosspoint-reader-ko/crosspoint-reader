@@ -54,8 +54,13 @@ except (OSError, subprocess.CalledProcessError) as error:
     fail(f"cannot preprocess SDK panel selection: {error}\n{getattr(error, 'stderr', '')}")
 env.Append(CPPDEFINES=["XP_SD_FONT_CATALOG"])
 features = panel_features + ["sd-font-catalog"]
-if any(d == "XP_FBF_COMPARE" or isinstance(d, (tuple, list)) and len(d) == 2 and d[0] == "XP_FBF_COMPARE" and str(d[1]) == "1"
-       for d in defines):
+compare = "display-uc8253" in panel_features and any(
+    d == "XP_FBF_COMPARE" or
+    isinstance(d, (tuple, list)) and len(d) == 2 and d[0] == "XP_FBF_COMPARE" and str(d[1]) == "1"
+    for d in defines
+)
+env["XP_SIMPLE_BAND_COMPARE"] = compare
+if compare:
     features.append("simple-band-compare")
 if any((d[0] if isinstance(d, (tuple, list)) else d) == "BOARD_HAS_PSRAM" for d in defines):
     features.append("vector-fonts")

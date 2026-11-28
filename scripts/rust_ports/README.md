@@ -31,6 +31,7 @@ matches against exact mangled symbols, not demangled guesses.
 | dispatch | caller-pattern target-pattern [method-pattern] | Bind a native caller to a stored function, or only matching method slots of a named vtable. |
 | rustfill | caller-pattern header | Key is Struct.field; bind native callers to this Rust-filled function slot. |
 | physical | exact Rust targets | Bind permission to specific root/target pairs, which must also exist in ports.lock. |
+| owned | exact Rust target, owner | Assign one root/target pair to the module responsible for the operation. |
 | inherited/deferred | owner | Assign nonphysical pairs from that root to a plan task. |
 
 A dispatch caller can be `root:Table.field`, resolving the compiled function in
@@ -85,6 +86,24 @@ When files are removed, clean stale `.o` files first. The directory inventory
 includes unlinked objects and cannot distinguish an obsolete object from an
 intended input. Stale import, callback, owner and physical declarations also
 fail; retire their policy lines with the removed paths.
+
+### X3 simple-screen comparison
+
+Check both builds when changing the comparison painter. Run the ordinary
+checker on the release object directory. Add `--fbf-compare` for the X3
+build compiled with `XP_FBF_COMPARE=1`. Each run needs its matching native
+objects and Rust archive.
+
+The diagnostic must retain every release pair. Its additional imports,
+dispatch edges and exact destination owners live in `fbf-compare.policy`.
+A release root such as `Legacy.create` can have a deferred owner for an old
+pair. Every additional pair needs a separate exact contract, even after
+regenerating the comparison lock.
+
+In comparison mode, `--write-lock` emits the additional rows for
+`fbf-compare.lock`. Both modes check the same full `dynamic.lock` and
+`--write-dynamic-lock` emits all slots. The JSON report includes full native
+witness paths in either mode.
 
 Legitimate update reasons and reviewer checks:
 

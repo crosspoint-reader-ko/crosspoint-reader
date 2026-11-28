@@ -226,14 +226,17 @@ XpUiSettingsResources SettingsUiActivity::resources() {
 }
 
 void SettingsUiActivity::render(RenderLock&& lock) {
-#if FREEINK_DEVICE_X3
-  if (display.getController() == HalDisplay::Controller::UC8253) {
-    XpUiScene scene{};
-    if (!buildRustScene(scene)) {
-      rejectRustScene();
-      LOG_ERR("RUI", "Cannot build scene in %s", name.c_str());
-      return;
-    }
+#if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  XpUiScene scene{};
+  if (!buildRustScene(scene)) {
+    rejectRustScene();
+    LOG_ERR("RUI", "Cannot build scene in %s", name.c_str());
+    return;
+  }
+  using Result = SimpleScreenPresentation::Result;
+  // Release capture scratch before entering the ordinary header on fallback.
+  const auto compare = [&]() __attribute__((noinline)) {
+    if (display.getController() != HalDisplay::Controller::UC8253) return Result::Unavailable;
     struct TextRows {
       XpUiPaint source;
       GfxRenderer& renderer;
@@ -271,27 +274,28 @@ void SettingsUiActivity::render(RenderLock&& lock) {
         }
       };
     }
-    bool prepared;
-    {
-      SimpleScreenPresentation frame(
-          renderer, scene, bindings, 0x80000001u, 0x80000002u,
-          {this, [](const void* owner) { return static_cast<const SettingsUiActivity*>(owner)->footerLabels(); }});
-      prepared = frame.prepareHeader(headerTitle(), headerTrailing(), true);
-      if (prepared && !frame.paintBuffered()) {
-        rejectRustScene();
-        LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
-        return;
-      }
-    }
-    if (prepared) {
-      finishPaintedScene(scene, true);
-    } else {
+
+    SimpleScreenPresentation frame(
+        renderer, scene, bindings, 0x80000001u, 0x80000002u,
+        {this, [](const void* owner) { return static_cast<const SettingsUiActivity*>(owner)->footerLabels(); }});
+    if (!frame.prepareHeader(headerTitle(), headerTrailing(), true)) return Result::Unavailable;
+    return frame.paintBuffered() ? Result::Painted : Result::Rejected;
+  };
+  switch (compare()) {
+    case Result::Unavailable:
       paintRustScene(scene);
-    }
-    return;
+      break;
+    case Result::Painted:
+      finishPaintedScene(scene, true);
+      break;
+    case Result::Rejected:
+      rejectRustScene();
+      LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
+      break;
   }
-#endif
+#else
   RustActivityAdapter::render(std::move(lock));
+#endif
 }
 
 bool SettingsUiActivity::buildRustScene(XpUiScene& scene) {

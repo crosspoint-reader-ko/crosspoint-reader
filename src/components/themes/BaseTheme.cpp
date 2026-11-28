@@ -429,9 +429,12 @@ freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freei
                            static_cast<int16_t>(rect.width - l - r), static_cast<int16_t>(rect.height - offset)};
 }
 
-static freeink::ui::Rect configureHeader(const GfxRenderer& renderer, Rect rect, const char* title,
-                                         const char* subtitle, bool backButton, const freeink::ui::ThemeTokens& tokens,
-                                         freeink::ui::HeaderProps& props) {
+// Keep the ordinary header's properties in the SDK paint frame, as on the buffered path.
+[[gnu::always_inline]] static inline freeink::ui::Rect configureHeader(const GfxRenderer& renderer, Rect rect,
+                                                                       const char* title, const char* subtitle,
+                                                                       bool backButton,
+                                                                       const freeink::ui::ThemeTokens& tokens,
+                                                                       freeink::ui::HeaderProps& props) {
   namespace fui = freeink::ui;
   props.title = title;
   props.rightLabel = subtitle;  // firmware headers right-align the secondary text
@@ -485,12 +488,6 @@ freeink::ui::Rect BaseTheme::prepareHeader(const GfxRenderer& renderer, Rect rec
   return configureHeader(renderer, rect, title, subtitle, backButton, refreshSharedUiThemeTokens(target), props);
 }
 
-// The SDK header's local controls and theme-token preparation need separate stack lifetimes.
-[[gnu::noinline]] static void paintHeader(freeink::ui::Frame<1>& frame, freeink::ui::Rect band,
-                                          const freeink::ui::HeaderProps& props) {
-  freeink::ui::header(frame, band, props);
-}
-
 void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                            const bool backButton) const {
   // Every activity header renders through the FreeInkUI header + battery
@@ -504,7 +501,7 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
   fui::HeaderProps props;
   const auto band = configureHeader(renderer, rect, title, subtitle, backButton, tokens, props);
-  paintHeader(ui.frame, band, props);
+  fui::header(ui.frame, band, props);
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {

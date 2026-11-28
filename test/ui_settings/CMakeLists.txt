@@ -21,7 +21,7 @@ target_include_directories(SettingsTarget PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${
 target_compile_definitions(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
 target_compile_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
-target_link_libraries(SettingsTarget PRIVATE ScreenBandChrome xp_ffi_host)
+target_link_libraries(SettingsTarget PRIVATE ScreenBandChromeX3 simple_compare_host)
 add_test(NAME ui_settings_pixels COMMAND SettingsTarget)
 
 add_test(NAME ui_settings_ble_bridge COMMAND ${Python3_EXECUTABLE}

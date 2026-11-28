@@ -55,25 +55,27 @@ target_include_directories(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,IN
 target_compile_definitions(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,LINK_OPTIONS>)
-target_link_libraries(UiSceneTarget PRIVATE xp_ffi_host ScreenBandChrome)
+target_link_libraries(UiSceneTarget PRIVATE simple_compare_host ScreenBandChrome)
 add_test(NAME UiSceneTarget COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ui_scene_target.py $<TARGET_FILE:UiSceneTarget>)
 
-add_executable(BootSplashPixels ../boot_ui/SplashPixels.cpp
-  ${REPO_ROOT}/src/components/BootSplashPresentation.cpp ${TEXT_GOLDEN_SOURCES}
+add_executable(BootSplashPixels ../boot_ui/SplashPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
+  ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
-target_include_directories(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+target_include_directories(BootSplashPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
-  XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
+  BOOT_OWNER_PIXELS XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
 target_compile_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(BootSplashPixels PRIVATE xp_ffi_host)
 add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
-  ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
+  DEPENDS clock_methods.py ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
+          ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/boot_sleep/BootActivity.cpp ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
+          ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/activities/boot_sleep/BootUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
           ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${REPO_ROOT}/src/activities/settings/ClockSettingsActivity.cpp
           ${REPO_ROOT}/src/components/themes/BaseTheme.cpp VERBATIM)
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
@@ -88,14 +90,34 @@ target_link_options(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,
 target_link_libraries(ClockRolloverPixels PRIVATE xp_ffi_host)
 add_test(NAME ClockRolloverPixels COMMAND ClockRolloverPixels)
 
-add_library(ScreenBandChrome STATIC ChromeFixture.cpp PreviewFixture.cpp
-  ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  ${REPO_ROOT}/src/components/PreparedHeader.cpp)
-target_include_directories(ScreenBandChrome PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
-  ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
-target_compile_definitions(ScreenBandChrome PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
-target_compile_options(ScreenBandChrome PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
-target_link_libraries(ScreenBandChrome PRIVATE xp_ffi_host)
+# Only the screen fixtures enter the UC8253 diagnostic Rust path. Other host
+# binaries retain the ordinary app-test archive and their existing paint callbacks.
+set(COMPARE_TARGET_DIR ${CMAKE_BINARY_DIR}/xp-ffi-compare)
+set(COMPARE_ARCHIVE ${COMPARE_TARGET_DIR}/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
+add_custom_target(simple_compare_archive
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
+    CARGO_TARGET_DIR=${COMPARE_TARGET_DIR} ${XP_FFI_CARGO} build
+    --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml -p xp-ffi --release --locked
+    --target ${XP_FFI_HOST_TRIPLE} --features "${XP_FFI_HOST_FEATURES},simple-band-compare,xp-ui/host-publish-observer" ${XP_FFI_HOST_CARGO_ARGS}
+  BYPRODUCTS ${COMPARE_ARCHIVE} VERBATIM)
+add_library(simple_compare_host INTERFACE)
+add_dependencies(simple_compare_host simple_compare_archive xp_ffi_host_i18n)
+target_sources(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
+target_include_directories(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_COMPILE_DEFINITIONS>)
+target_link_libraries(simple_compare_host INTERFACE ${COMPARE_ARCHIVE})
+
+foreach(chrome ScreenBandChrome ScreenBandChromeX3)
+  add_library(${chrome} STATIC ChromeFixture.cpp PreviewFixture.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc
+    ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp)
+  target_include_directories(${chrome} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+    ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(${chrome} PRIVATE XP_FBF_COMPARE=1 $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
+  target_compile_options(${chrome} PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
+  target_link_libraries(${chrome} PRIVATE simple_compare_host)
+endforeach()
+target_compile_definitions(ScreenBandChromeX3 PUBLIC TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528 PRIVATE APP_OWNER_PIXELS)
 
 set(LIBRARY_HEADER_TEST ${REPO_ROOT}/test/ui_header)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc
@@ -180,3 +202,21 @@ add_test(NAME ReaderErrorPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
   $<TARGET_FILE:ReaderErrorPixels>)
 add_test(NAME ReaderErrorDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/error_dispatch.py
   ${REPO_ROOT})
+
+add_executable(AppScreenOwners AppScreenOwners.cpp ../boot_ui/CrashBands.cpp ${TEXT_GOLDEN_SOURCES}
+  ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_include_directories(AppScreenOwners PRIVATE $<TARGET_PROPERTY:ScreenBandChromeX3,INCLUDE_DIRECTORIES>
+  ${REPO_ROOT}/test/ui_runtime)
+target_compile_definitions(AppScreenOwners PRIVATE $<TARGET_PROPERTY:ScreenBandChromeX3,COMPILE_DEFINITIONS>)
+target_compile_options(AppScreenOwners PRIVATE $<TARGET_PROPERTY:ScreenBandChromeX3,COMPILE_OPTIONS>)
+target_link_options(AppScreenOwners PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
+target_link_libraries(AppScreenOwners PRIVATE ScreenBandChromeX3 simple_compare_host)
+set(screen_id 0)
+foreach(screen Keyboard SettingsRoot NetworkModes Confirmation StartupMessage Crash Interval)
+  add_test(NAME AppScreenOwner${screen} COMMAND AppScreenOwners ${screen_id})
+  math(EXPR screen_id "${screen_id}+1")
+endforeach()
+if(TARGET SettingsTarget OR NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  add_test(NAME SimpleScreenOwnerMatrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/owner_matrix.py
+    $<TARGET_FILE:AppScreenOwners> $<TARGET_FILE:SettingsTarget> $<TARGET_FILE:BootSplashPixels>)
+endif()

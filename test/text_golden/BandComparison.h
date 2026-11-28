@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <xp_ui_settings.h>
 
 #include <algorithm>
 #include <array>
@@ -67,4 +68,5 @@ inline void compareSceneBands(GfxRenderer& renderer, HalDisplay& display, const 
 }
 
 void compareChromeBands(GfxRenderer&, HalDisplay&, const XpUiScene&, const XpUiPaint&, uint32_t header, uint32_t footer,
-                        const char* title, bool crash = false);
+                        const char* title, bool crash = false, int kind = -1,
+                        const XpUiSettingsResources* rows = nullptr);

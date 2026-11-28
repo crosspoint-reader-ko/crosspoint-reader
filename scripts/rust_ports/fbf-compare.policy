@@ -1,0 +1,34 @@
+# Diagnostic-only X3 contracts over the 5caf54ee9 buffered owners.
+import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu or dialog presentation.
+callback xp_native_simple_screen # 1607c1cf1: return writable target and paint slots owned by the synchronous loan. The caller fills the paint slot with xp_native_render_target.
+import xp_native_simple_chrome # 1607c1cf1: paint only the two physical chrome handles from the same presentation.
+import xp_native_simple_release # 1607c1cf1: drop the synchronous presentation's native resources before owner publication.
+dispatch simple.footer _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15drawButtonHints.* # 1607c1cf1: the presentation holds the active theme through paint and invokes its footer method.
+import xp_native_simple_next_band # 88a8aea60: Rust requests the next comparison strip on its synchronous loan.
+dispatch simple.standard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE_4_FUNES0_ # 1607c1cf1: non-keyboard presentation reads mapped directional hints.
+dispatch simple.keyboard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE0_4_FUNES0_ # 1607c1cf1: keyboard presentation reads mapped left and right hints.
+
+owned Legacy.create xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
+owned Legacy.create xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
+owned Legacy.create xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
+owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
+owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.
+owned xp_native_simple_chrome xp_font_record_text font_runtime # 1607c1cf1 / 88a8aea60: collect text for the active scan.
+owned xp_native_simple_chrome xp_font_registry_provider font_registry # 1607c1cf1 / 88a8aea60: resolve the font provider for native chrome.
+owned xp_native_simple_chrome xp_font_registry_query font_registry # 1607c1cf1 / 88a8aea60: resolve the font query for native chrome.
+owned xp_native_simple_chrome xp_font_registry_source font_registry # 1607c1cf1 / 88a8aea60: resolve the font source for native chrome.
+owned xp_native_simple_chrome xp_font_scanning font_runtime # 1607c1cf1 / 88a8aea60: read the active font scan state.
+owned xp_native_simple_chrome xp_hal_clock_format clock # 1607c1cf1 / 88a8aea60: format the captured header time.
+owned xp_native_simple_chrome xp_hal_clock_read clock # 1607c1cf1 / 88a8aea60: sample header time.
+owned xp_native_simple_chrome xp_hal_power_battery power # 1607c1cf1 / 88a8aea60: sample header battery level.
+owned xp_native_simple_chrome xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
+owned xp_native_simple_chrome xp_native_draw_pixels textm # 1607c1cf1 / 88a8aea60: paint resolved text.
+owned xp_native_simple_chrome xp_native_resolve textm # 1607c1cf1 / 88a8aea60: resolve the shaped text.
+owned xp_native_simple_chrome xp_native_width textm # 1607c1cf1 / 88a8aea60: measure the resolved text.
+owned xp_native_simple_chrome xp_sd_font_prewarm font_sd # 1607c1cf1 / 88a8aea60: load the selected SD face for header or footer metrics.
+owned xp_native_simple_next_band xp_font_scanning font_runtime # 1607c1cf1 / 88a8aea60: read the active font scan state.
+owned xp_native_simple_next_band xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
+owned xp_native_simple_release xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
+owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
+owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
+owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.

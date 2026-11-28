@@ -77,6 +77,7 @@ bool GfxRenderer::drawUiScene(const XpUiScene& scene, const XpGlyphTarget& targe
 }
 
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <Logging.h>
 #include <Memory.h>
 
 bool GfxRenderer::compareUiBands(const XpUiScene& scene, const XpUiPaint* resources) const {
@@ -86,6 +87,7 @@ bool GfxRenderer::compareUiBands(const XpUiScene& scene, const XpUiPaint* resour
   if (!scratch || !reference || target.strip || target.plane != BW) return false;
   target.buffer = scratch.get();
   target.strip = 1;
+  unsigned compared = 0;
   for (int y = 0; y < target.height; y += comparisonBandRows) {
     target.originY = y;
     target.rows = std::min<int32_t>(comparisonBandRows, target.height - y);
@@ -94,7 +96,9 @@ bool GfxRenderer::compareUiBands(const XpUiScene& scene, const XpUiPaint* resour
     if (!drawUiScene(scene, target, resources) ||
         memcmp(target.buffer, reference + y * target.stride, target.bufferLen) != 0)
       return false;
+    ++compared;
   }
+  LOG_INF("FBF", "Compared bands=%u rows=%d last=%d", compared, target.height, target.rows);
   return true;
 }
 #endif

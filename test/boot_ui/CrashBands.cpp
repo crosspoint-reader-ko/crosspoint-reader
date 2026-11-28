@@ -4,6 +4,7 @@
 #include <cassert>
 
 #include "BandComparison.h"
+#include "components/themes/BaseTheme.h"
 
 namespace {
 const char* line(uint32_t handle) {
@@ -37,8 +38,10 @@ void testCrashBands(GfxRenderer& renderer, HalDisplay& display) {
     layout.title_font = UI_10_FONT_ID;
     layout.small_font = SMALL_FONT_ID;
     layout.error_font = UI_12_FONT_ID;
-    layout.side_padding = layout.spacing = 8;
-    layout.header_height = 48;
+    layout.side_padding = BaseMetrics::values.contentSidePadding;
+    layout.top_padding = BaseMetrics::values.topPadding;
+    layout.spacing = BaseMetrics::values.verticalSpacing;
+    layout.header_height = BaseMetrics::values.headerHeight;
     layout.line_height = renderer.getLineHeight(layout.title_font);
     layout.view = XP_UI_BOOT_CRASH;
     layout.refresh = XP_UI_FAST;

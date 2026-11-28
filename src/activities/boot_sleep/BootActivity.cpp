@@ -3,13 +3,13 @@
 #include <I18n.h>
 
 #include "components/BootSplashPresentation.h"
-#if FREEINK_DEVICE_X3
+#if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
 #include "components/SimpleScreenFonts.h"
 #endif
 
 void BootActivity::onEnter() {
   Activity::onEnter();
-#if FREEINK_DEVICE_X3
+#if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
   if (display.getController() == HalDisplay::Controller::UC8253) {
     paintSplash();
     return;
@@ -18,7 +18,7 @@ void BootActivity::onEnter() {
   paintBootView(XP_UI_BOOT_SPLASH, XP_UI_FAST, ViewData{tr(STR_BOOTING)});
 }
 
-#if FREEINK_DEVICE_X3
+#if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
 void BootActivity::paintSplash() {
   BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, tr(STR_CROSSPOINT), tr(STR_BOOTING));
   XpUiScene scene{};
@@ -30,10 +30,8 @@ void BootActivity::paintSplash() {
       LOG_ERR("RUI", "Cannot build boot/image scene");
       return;
     }
-#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
     if (!fonts.prepareBands() || !renderer.compareUiBands(scene, &resources))
       LOG_ERR("FBF", "Boot splash comparison failed");
-#endif
   }
   finishPaintedScene(scene, true);
 }
