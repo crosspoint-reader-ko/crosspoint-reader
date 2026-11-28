@@ -13,6 +13,7 @@
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <string>
@@ -69,6 +70,21 @@ static void compare(const std::array<uint8_t, HalDisplay::BUFFER_SIZE>& expected
   }
   ++comparisons;
 }
+static void checkProgressBands(Side& native, Side& rust, const BaseTheme& painter, const XpAppPopupFacts& facts,
+                               XpAppText message, const Rect& layout, XpUiRect rect) {
+  const auto backing = native.display.pixels;
+  painter.fillPopupProgress(native.renderer, layout, 50);
+  const bool ignoreOrigin = std::getenv("POPUP_PROGRESS_IGNORE_STRIP_ORIGIN") != nullptr;
+  checkPageTargetBands(rust, native.display.pixels, bandOverride, [&] {
+    auto strip = *bandOverride;
+    std::copy_n(backing.data() + strip.originY * HalDisplay::DISPLAY_WIDTH_BYTES, strip.bufferLen, strip.buffer);
+    // Negative control: only the progress painter sees an incorrect strip origin.
+    if (ignoreOrigin) strip.originY = 0;
+    bandOverride = &strip;
+    xp_app_test_popup(&facts, message, &rect, 50, 1);
+  });
+  native.display.pixels = rust.display.pixels = backing;
+}
 int main(int argc, char** argv) {
   Side native(argc > 1 ? argv[1] : nullptr, argc > 2), rust(argc > 1 ? argv[1] : nullptr, argc > 2);
   BaseTheme painter;
@@ -103,6 +119,13 @@ int main(int argc, char** argv) {
               if (!scan && text == messages.front()) {
                 checkPageTargetBands(rust, native.display.pixels, bandOverride,
                                      [&] { xp_app_test_popup(&facts, message, &actual, 0, 0); });
+              }
+              // The empty message has zero bar width; the long message clips the bar at the screen edges.
+              if (!scan && (text == messages.front() || text.empty() || text == messages.back())) {
+                const int barWidth = expected.width - 2 * metrics.popupMarginX;
+                if (text.empty()) assert(barWidth == 0);
+                if (text == messages.back()) assert(barWidth > native.renderer.getScreenWidth());
+                checkProgressBands(native, rust, painter, facts, message, expected, actual);
               }
               for (int value : {-20, 0, 1, 50, 99, 100, 140}) {
                 painter.fillPopupProgress(native.renderer, expected, value);
