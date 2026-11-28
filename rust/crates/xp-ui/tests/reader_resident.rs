@@ -14,17 +14,9 @@ enum Event {
 }
 
 struct NoGray {
-    admitted: bool,
     events: RefCell<Vec<Event>>,
 }
 impl Renderer for NoGray {
-    fn prepare_resident(&self) -> render::Prepared {
-        if self.admitted {
-            render::Prepared::Resident
-        } else {
-            render::Prepared::Ordinary
-        }
-    }
     fn query(&self, query: Query) -> u32 {
         match query {
             Query::OverlayCaps | Query::TextAa | Query::IsX3 => 1,
@@ -58,10 +50,13 @@ impl Renderer for NoGray {
 fn missing_gray_scratch_finishes_the_same_bw_turn_after_admission_or_rejection() {
     for admitted in [false, true] {
         let page = NoGray {
-            admitted,
             events: Default::default(),
         };
-        render::render_resident(&page);
+        if admitted {
+            render::render_resident(&page);
+        } else {
+            render::render_buffered(&page, false);
+        }
         assert_eq!(
             page.events.into_inner(),
             [

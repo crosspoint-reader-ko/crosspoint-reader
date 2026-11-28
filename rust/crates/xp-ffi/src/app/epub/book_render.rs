@@ -747,6 +747,7 @@ impl EpubSession {
         succeeded
     }
 
+    #[inline(always)]
     fn book_render_page(
         &self,
         access: &ResourceAccess<'_>,

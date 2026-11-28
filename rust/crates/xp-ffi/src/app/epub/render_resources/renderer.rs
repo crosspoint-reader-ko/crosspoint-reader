@@ -8,12 +8,15 @@ use xp_ui::reader::render::{self, Buffer, Command, Plane, Query, Renderer};
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 mod bands;
 #[cfg(feature = "display-uc8253")]
-pub(crate) type StatusPainter<'a> =
-    dyn Fn(Option<&mut crate::page_render::direct::Target>) -> bool + 'a;
+pub(crate) type StatusPainter<'a> = dyn Fn(&mut crate::page_render::direct::Target) -> bool + 'a;
 
 pub(crate) trait Context {
     #[cfg(feature = "display-uc8253")]
-    fn with_status_painter(&self, use_status: impl FnOnce(&StatusPainter<'_>)) {
+    fn with_status_painter(
+        &self,
+        _attempt: bool,
+        use_status: impl FnOnce(&StatusPainter<'_>) -> bool,
+    ) -> bool {
         use_status(&|_| true)
     }
     fn now(&self) -> u32;
@@ -80,12 +83,35 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
     };
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     if strips {
-        return bands::render(&call);
+        prewarm_resident(&call);
+        if let Some(committed) = bands::render(&call) {
+            return committed;
+        }
+        render::render_buffered(&call, false);
+        return true;
     }
     render::render(&call, strips);
     // The pinned callback context outlives the lease's final detach callback.
     drop(call);
     true
+}
+
+// Keep the temporary prewarm target out of both the ordinary and resident paint stacks.
+#[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+#[inline(never)]
+fn prewarm_resident<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) {
+    render::prewarm(call, || {
+        if let Some(mut target) = unsafe { crate::page_render::gray::snapshot() } {
+            target.glyphs.buffer = core::ptr::NonNull::<u8>::dangling().as_ptr();
+            target.glyphs.buffer_len = 0;
+            target.glyphs.rows = 0;
+            call.replay
+                .context
+                .with_status_painter(false, |paint| paint(&mut target));
+        } else {
+            call.replay.context.status();
+        }
+    });
 }
 
 fn buffer(value: Buffer) -> PlaneBuffer {

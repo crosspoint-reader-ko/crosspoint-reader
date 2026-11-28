@@ -8,7 +8,7 @@ p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('root', type=Path)
 a = p.parse_args()
 src = (a.root / 'rust/crates/xp-ffi/src/app/epub/view_values.rs').read_text()
-def method(name):
+def method(name, src=src):
     start = src.rindex('\n', 0, src.index('fn ' + name + '(')) + 1
     brace = src.index('{', start)
     depth = 1
@@ -80,6 +80,60 @@ mod dispatch {
     }
 }
 '''.replace('METHODS', '\n'.join(method(name) for name in ('status_facts', 'paint_status_title', 'render_status_bar')))
+render = (a.root / 'rust/crates/xp-ffi/src/app/epub/render.rs').read_text()
+code += r'''
+mod publication {
+    use std::cell::{Cell, RefCell};
+    mod renderer {
+        pub type StatusPainter<'a> = dyn Fn(&mut u8) -> bool + 'a;
+    }
+    mod status_paint {
+        pub unsafe fn paint_target(facts: &u8, _: &(), target: &mut u8, _: bool) -> bool {
+            *target = *facts;
+            true
+        }
+    }
+    struct Session {
+        sample: Cell<u8>,
+        published: RefCell<Vec<(Option<i32>, bool, u8)>>,
+    }
+    struct Access<'a> { owner: &'a Session }
+    impl Session {
+        fn sample_status(&self, _: &Access<'_>, publish: impl FnOnce(Option<i32>, bool, u8),
+                         draw: &mut impl FnMut(&u8, &())) {
+            let n = self.sample.get() + 1;
+            self.sample.set(n);
+            publish(Some(i32::from(n)), true, n);
+            draw(&n, &());
+        }
+        fn publish_status(&self, percent: Option<i32>, shown: bool, note: u8) {
+            self.published.borrow_mut().push((percent, shown, note));
+        }
+    }
+    mod context {
+        use super::*;
+        pub(super) struct Context<'a> { pub(super) access: &'a Access<'a> }
+        impl Context<'_> { METHOD }
+    }
+    #[test]
+    fn refused_sample_publishes_neither_progress_nor_radio_note() {
+        let session = Session { sample: Cell::new(0), published: RefCell::new(Vec::new()) };
+        let access = Access { owner: &session };
+        let ctx = context::Context { access: &access };
+        let mut scratch = 0;
+        assert!(!ctx.with_status_painter(true, |paint| { assert!(paint(&mut scratch)); false }));
+        assert!(session.published.borrow().is_empty());
+        assert_eq!(scratch, 1);
+        let mut visible = 0;
+        assert!(ctx.with_status_painter(false, |paint| paint(&mut visible)));
+        assert_eq!(visible, 2);
+        assert_eq!(*session.published.borrow(), [(Some(2), true, 2)]);
+        assert!(ctx.with_status_painter(true, |paint| paint(&mut visible)));
+        assert_eq!(visible, 3);
+        assert_eq!(*session.published.borrow(), [(Some(2), true, 2), (Some(3), true, 3)]);
+    }
+}
+'''.replace('METHOD', 'pub(super) ' + method('with_status_painter', render).lstrip())
 with tempfile.TemporaryDirectory(prefix='status-shipping-') as directory:
     root = Path(directory)
     source = root / 'dispatch.rs'

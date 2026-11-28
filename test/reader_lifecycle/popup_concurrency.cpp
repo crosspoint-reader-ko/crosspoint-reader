@@ -175,6 +175,10 @@ static XpEpubLegacyBookServices legacyBook = [] {
 }();
 static const XpEpubLeaves leaves = [] {
   XpEpubLeaves value{};
+  value.render_physical_query = [](uint8_t query) -> uint32_t {
+    assert(query == XP_EPUB_RENDER_ASYNC_REFRESH);
+    return 0;
+  };
 
   value.settings_snapshot = [](uint8_t, XpEpubSettings* out) {
     *out = {};

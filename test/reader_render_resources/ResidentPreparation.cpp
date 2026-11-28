@@ -24,7 +24,8 @@ uint32_t generation = 0;
 std::vector<size_t> requests;
 unsigned rejectAt, allocations, refusals, installs, accepted;
 size_t framesAtInstall;
-unsigned detaches, reusedSamples;
+unsigned detaches, publications;
+bool referenceSecond;
 unsigned scanSamples, visibleSamples, clocks, batteries, notes;
 unsigned plane, row, rows;
 uint8_t* band;
@@ -107,9 +108,8 @@ uint32_t operation(void*, const XpEpubPhysicalOp* op) {
 }
 void command(void*, uint8_t cmd, uint32_t reuse) {
   if (cmd != XP_UI_READER_RENDER_STATUS) return;
-  if (reuse == 1) {
-    ++reusedSamples;
-    std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
+  if (reuse == 4) {
+    ++publications;
     return;
   }
   if (reuse == 2) {
@@ -120,6 +120,11 @@ void command(void*, uint8_t cmd, uint32_t reuse) {
     ++scanSamples;
   } else {
     ++visibleSamples;
+    if (referenceSecond && visibleSamples == 1) {
+      ++clocks;
+      ++batteries;
+      ++notes;
+    }
   }
   statusBytes = {static_cast<uint8_t>(10 + ++clocks), static_cast<uint8_t>(90 - ++batteries),
                  static_cast<uint8_t>(++notes % 3), 0};
@@ -127,7 +132,8 @@ void command(void*, uint8_t cmd, uint32_t reuse) {
   size_t available = 4096;
   for (const auto& block : live) available -= std::min(available, block.second);
   if (available >= 4000) statusBytes.back() = 0x4b;
-  if (!scanning) {
+  if (!scanning && reuse == 0) {
+    ++publications;
     std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
   }
 }
@@ -207,7 +213,7 @@ int main() {
     rejectedSource = source;
     allocations = refusals = installs = accepted = scanSamples = visibleSamples = clocks = batteries = notes = plane =
         row = rows = 0;
-    detaches = reusedSamples = 0;
+    detaches = publications = 0;
     PanelCapture panel;
     capture = &panel;
     band = nullptr;
@@ -224,21 +230,28 @@ int main() {
         panel.trace.size());
     fflush(stdout);
     // Prewarm samples once. Only one subsequent status may supply visible pixels.
-    assert(scanSamples == 1 && visibleSamples == 1 && clocks == 2 && batteries == 2 && notes == 2);
+    assert(scanSamples == 1 && publications == 1);
+    const unsigned samples = 1 + visibleSamples + (referenceSecond ? 1 : 0);
+    assert(clocks == samples && batteries == samples && notes == samples);
     assert(statusBytes.back() == 0x4b);
     return panel.trace;
   };
+  const auto first = run(false, 0, false);
+  referenceSecond = true;
   const auto golden = run(false, 0, false);
-  for (unsigned fail : {2u, 3u}) {
+  referenceSecond = false;
+  assert(first != golden);
+  for (unsigned fail : {1u, 2u, 3u}) {
     auto result = run(true, fail, false);
-    assert(refusals == 1 && installs == 0 && result == golden);
-    assert(requests.at(0) == 7920 && requests.at(1) == 3 * 528);
+    assert(refusals == 1 && installs == 0 && visibleSamples == 2 && result == golden);
+    assert(requests.at(0) == 7920);
+    if (fail > 1) assert(requests.at(1) == 3 * 528);
     if (fail == 3) assert(requests.at(2) > 12000 && requests.at(2) < 13000);
   }
   auto result = run(true, 0, true);
-  assert(refusals == 1 && installs == 1 && !accepted && result == golden);
+  assert(refusals == 1 && installs == 1 && !accepted && visibleSamples == 2 && result == golden);
   run(true, 0, false);
-  assert(!refusals && accepted == 1 && detaches == 1 && reusedSamples == 0);
+  assert(!refusals && accepted == 1 && detaches == 1 && visibleSamples == 1);
   changedBeforePin = true;
-  assert(run(true, 0, false) == golden && accepted == 1 && detaches == 1 && reusedSamples == 1);
+  assert(run(true, 0, false) == golden && accepted == 1 && detaches == 1 && visibleSamples == 2);
 }

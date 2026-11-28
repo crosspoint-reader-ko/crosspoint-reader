@@ -110,16 +110,7 @@ pub struct Services {
     pub read: Option<unsafe extern "C" fn(*mut c_void, u8) -> u32>,
     pub execute: Option<unsafe extern "C" fn(*mut c_void, *const Op) -> u32>,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Prepared {
-    Ordinary,
-    Buffered,
-    Resident,
-}
 pub trait Renderer {
-    fn prepare_resident(&self) -> Prepared {
-        Prepared::Ordinary
-    }
     fn query(&self, query: Query) -> u32;
     fn execute(&self, command: Command) -> u32;
 }
@@ -324,14 +315,8 @@ impl Engine<'_> {
             }
         }
     }
+    #[inline(always)]
     fn run<const RESIDENT: bool>(mut self, strip_enabled: bool) {
-        self.mark();
-        self.command(Command::ImageReset);
-        self.command(Command::PrewarmBegin);
-        self.command(Command::Page);
-        self.command(Command::Status);
-        self.command(Command::PrewarmEnd);
-        self.mark();
         let images = self.query(Query::HasImages) != 0;
         let decode = images && self.query(Query::ImagesNeedDecode) != 0;
         let manual = self.query(Query::TakeForced) != 0;
@@ -356,12 +341,7 @@ impl Engine<'_> {
             self.command(Command::Display(Refresh::Fast));
             self.command(Command::Clear(255));
         }
-        let prepared = if RESIDENT {
-            self.renderer.prepare_resident()
-        } else {
-            Prepared::Ordinary
-        };
-        let mut active = prepared == Prepared::Resident;
+        let mut active = RESIDENT;
         if strip_enabled {
             if self.query(Query::StripBoard) != 0 && self.query(Query::Elements) <= 512 {
                 let scratch_bytes = self.query(Query::WidthBytes).wrapping_mul(80);
@@ -382,7 +362,7 @@ impl Engine<'_> {
                 self.command(Command::ReleaseStrips);
             }
         }
-        if prepared == Prepared::Ordinary {
+        if !RESIDENT {
             if !active || images {
                 self.command(Command::Highlights);
                 self.command(Command::Page);
@@ -463,17 +443,37 @@ impl Engine<'_> {
         }
     }
 }
-pub fn render(renderer: &dyn Renderer, strip_enabled: bool) {
-    Engine {
+pub fn prewarm(renderer: &dyn Renderer, status: impl FnOnce()) {
+    let mut engine = Engine {
         renderer,
         next_mark: 0,
+    };
+    engine.mark();
+    engine.command(Command::ImageReset);
+    engine.command(Command::PrewarmBegin);
+    engine.command(Command::Page);
+    status();
+    engine.command(Command::PrewarmEnd);
+    engine.mark();
+}
+pub fn render(renderer: &dyn Renderer, strip_enabled: bool) {
+    prewarm(renderer, || {
+        renderer.execute(Command::Status);
+    });
+    render_buffered(renderer, strip_enabled);
+}
+#[inline(always)]
+pub fn render_buffered(renderer: &dyn Renderer, strip_enabled: bool) {
+    Engine {
+        renderer,
+        next_mark: 2,
     }
     .run::<false>(strip_enabled);
 }
 pub fn render_resident(renderer: &dyn Renderer) {
     Engine {
         renderer,
-        next_mark: 0,
+        next_mark: 2,
     }
     .run::<true>(false);
 }

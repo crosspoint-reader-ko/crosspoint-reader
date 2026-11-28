@@ -17,6 +17,7 @@ unsafe fn shapes(target: &GlyphTarget, paint: impl FnOnce(&mut Surface<'_>)) {
         paint(&mut surface);
     }
 }
+#[cfg(not(feature = "app-test"))]
 #[inline(never)]
 pub(super) unsafe fn paint(f: &Facts, value: &XpEpubStatus) {
     let mut target = MaybeUninit::uninit();

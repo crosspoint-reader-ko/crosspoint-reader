@@ -337,9 +337,31 @@ impl EpubSession {
         });
     }
 
+    pub(super) fn publish_status(&self, progress: Option<i32>, shown: bool, note: u8) {
+        self.export_percent(progress);
+        self.model(|state| state.link_note_drawn = shown.then_some(note));
+        #[cfg(feature = "app-test")]
+        if let Some(hook) = self.view_value_hooks {
+            unsafe { (hook.link_note_drawn)(hook.context, u8::from(shown), note) };
+        }
+    }
+
     pub(super) fn with_status(
         &self,
         access: &ResourceAccess<'_>,
+        draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
+    ) {
+        self.sample_status(
+            access,
+            |progress, shown, note| self.publish_status(progress, shown, note),
+            draw,
+        )
+    }
+
+    pub(super) fn sample_status(
+        &self,
+        access: &ResourceAccess<'_>,
+        publish: impl FnOnce(Option<i32>, bool, u8),
         draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
     ) {
         let section = self.section(access);
@@ -362,16 +384,11 @@ impl EpubSession {
             unsafe { (super::session_book::progress)(book.as_ptr(), spine, fraction) }
                 .map(|value| value * 100.0)
         });
-        self.export_percent(progress.map(|value| (value + 0.5) as i32));
         let facts = self.status_facts();
         let raw_note = self.radio_status().note;
         let shown = facts.title_mode != 2;
         let note = if shown { raw_note } else { 0 };
-        self.model(|state| state.link_note_drawn = shown.then_some(note));
-        #[cfg(feature = "app-test")]
-        if let Some(hook) = self.view_value_hooks {
-            unsafe { (hook.link_note_drawn)(hook.context, u8::from(shown), raw_note) };
-        }
+        publish(progress.map(|value| (value + 0.5) as i32), shown, raw_note);
         let mut status = abi::XpEpubStatus {
             title: app_abi::Text::from_bytes(&[]),
             book_progress: progress.unwrap_or(-1.0),

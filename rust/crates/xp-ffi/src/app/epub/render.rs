@@ -33,23 +33,39 @@ impl Context for RenderContext<'_, '_> {
     }
     #[cfg(feature = "display-uc8253")]
     #[inline(never)]
-    fn with_status_painter(&self, use_status: impl FnOnce(&renderer::StatusPainter<'_>)) {
+    fn with_status_painter(
+        &self,
+        attempt: bool,
+        use_status: impl FnOnce(&renderer::StatusPainter<'_>) -> bool,
+    ) -> bool {
+        let session = self.access.owner;
         let mut use_status = Some(use_status);
-        self.access
-            .owner
-            .with_status(self.access, &mut |facts, value| {
-                use_status.take().expect("one visible status sample")(&|target| unsafe {
-                    if let Some(target) = target {
-                        super::status_paint::paint_target(facts, value, target, true)
-                    } else {
-                        super::status_paint::paint(facts, value);
-                        true
-                    }
+        let mut publication = None;
+        let mut accepted = false;
+        session.sample_status(
+            self.access,
+            |p, shown, note| {
+                if attempt {
+                    publication = Some((p, shown, note));
+                } else {
+                    session.publish_status(p, shown, note);
+                }
+            },
+            &mut |facts, value| {
+                accepted = use_status.take().expect("one footer sample")(&|target| unsafe {
+                    super::status_paint::paint_target(facts, value, target, true)
                 });
-            });
+            },
+        );
         if let Some(use_status) = use_status {
-            use_status(&|_| true);
+            accepted = use_status(&|_| true);
         }
+        if accepted {
+            if let Some((p, shown, note)) = publication {
+                session.publish_status(p, shown, note);
+            }
+        }
+        accepted
     }
     fn images_need_decode(&self) -> bool {
         self.page.info(self.access.owner.leaves).images_need_decode != 0

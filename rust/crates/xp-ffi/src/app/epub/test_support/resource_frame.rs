@@ -86,12 +86,20 @@ impl Callbacks {
 }
 impl renderer::Context for Callbacks {
     #[cfg(feature = "display-uc8253")]
-    fn with_status_painter(&self, use_status: impl FnOnce(&renderer::StatusPainter<'_>)) {
-        self.command(Kind::Status, 0);
-        use_status(&|target| {
-            self.command(Kind::Status, if target.is_some() { 2 } else { 1 });
+    fn with_status_painter(
+        &self,
+        attempt: bool,
+        use_status: impl FnOnce(&renderer::StatusPainter<'_>) -> bool,
+    ) -> bool {
+        self.command(Kind::Status, if attempt { 3 } else { 0 });
+        let result = use_status(&|_| {
+            self.command(Kind::Status, 2);
             true
         });
+        if result && attempt {
+            self.command(Kind::Status, 4);
+        }
+        result
     }
 
     fn now(&self) -> u32 {

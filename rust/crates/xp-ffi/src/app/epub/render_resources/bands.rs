@@ -18,17 +18,18 @@ const BYTES: usize = ROWS * STRIDE;
 
 struct Status {
     mask: Allocation,
+    orientation: u8,
     left: usize,
     stride: usize,
     first: usize,
     end: usize,
 }
 impl Status {
-    fn capture<P: physical::Physical, C: Context>(
+    #[inline(never)]
+    fn prepare_target<P: physical::Physical, C: Context>(
         turn: &TextTurn<'_, '_, P, C>,
         scratch: *mut u8,
-        paint_status: &StatusPainter<'_>,
-    ) -> Option<()> {
+    ) -> Option<*mut crate::page_render::direct::Target> {
         let call = turn.call;
         let mut target = unsafe { gray::snapshot()? };
         let owner = target.fonts;
@@ -63,9 +64,13 @@ impl Status {
         if bytes > BYTES {
             return None;
         }
-        let mask = Allocation::allocate(call.resources, abi::MEMORY_DEFAULT, bytes.max(1))?;
+        // The native mask is empty until the logical footer has been painted.
+        let mask = Allocation::allocate(
+            call.resources,
+            abi::MEMORY_DEFAULT,
+            bytes.max(core::mem::size_of::<crate::page_render::direct::Target>()),
+        )?;
         unsafe {
-            mask.as_ptr().write_bytes(255, bytes);
             scratch.write_bytes(255, logical_bytes);
         }
         t.buffer = scratch;
@@ -77,22 +82,39 @@ impl Status {
         t.rows = rows as i32;
         t.orientation = 3;
         t.strip = 1;
-        let status = Self {
+        let ptr = mask.as_ptr().cast::<crate::page_render::direct::Target>();
+        unsafe { ptr.write(target) };
+        turn.status.replace(Some(Self {
             mask,
+            orientation,
             left,
             stride,
             first,
             end,
+        }));
+        Some(ptr)
+    }
+
+    #[inline(never)]
+    unsafe fn finish(&self) -> u32 {
+        let (stamp, logical, stride, top) = {
+            let target = &*self
+                .mask
+                .as_ptr()
+                .cast::<crate::page_render::direct::Target>();
+            let t = &target.glyphs;
+            (
+                (*(*target.fonts).registry.generation).load(core::sync::atomic::Ordering::Acquire),
+                slice::from_raw_parts(t.buffer, t.buffer_len as usize),
+                t.stride as usize,
+                t.origin_y as usize,
+            )
         };
-        if !paint_status(Some(&mut target)) {
-            return None;
-        }
-        let stamp =
-            unsafe { (*(*owner).registry.generation).load(core::sync::atomic::Ordering::Acquire) };
-        let logical = unsafe { slice::from_raw_parts(scratch, logical_bytes) };
-        status.pack(logical, orientation, logical_stride, top);
-        turn.status.replace(Some(status));
-        turn.attach(scratch, stamp).then_some(())
+        self.mask
+            .as_ptr()
+            .write_bytes(255, self.stride * (self.end - self.first));
+        self.pack(logical, self.orientation, stride, top);
+        stamp
     }
 
     fn pack(&self, logical: &[u8], orientation: u8, logical_stride: usize, top: usize) {
@@ -139,25 +161,28 @@ struct TextTurn<'a, 'b, P, C> {
     call: &'a Call<'b, P, C>,
     source: UnsafeCell<MaybeUninit<DisplaySource>>,
     status: RefCell<Option<Status>>,
-    installed: Cell<bool>,
     fonts: RefCell<Option<crate::font_runtime::PresentationFonts>>,
     mirrored: Cell<usize>,
     mirror: Cell<*mut u8>,
 }
 
 #[inline(never)]
-pub(super) fn render<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) -> bool {
+pub(super) fn render<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) -> Option<bool> {
     let turn = TextTurn {
         call,
         source: UnsafeCell::new(MaybeUninit::uninit()),
         status: RefCell::new(None),
-        installed: Cell::new(false),
         fonts: RefCell::new(None),
         mirrored: Cell::new(0),
         mirror: Cell::new(ptr::null_mut()),
     };
+    if !turn.prepare() {
+        call.gray.take();
+        call.frame.owner.frame.scratch.release();
+        return None;
+    }
     render::render_resident(&turn);
-    !turn.installed.get() || call.replay.physical.source(ptr::null_mut())
+    Some(call.replay.physical.source(ptr::null_mut()))
 }
 
 #[cold]
@@ -192,6 +217,34 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
 }
 
 impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
+    #[inline(never)]
+    fn prepare(&self) -> bool {
+        let call = self.call;
+        let (mirror, len) = call.replay.physical.framebuffer();
+        if len != STRIDE * HEIGHT || mirror.is_null() {
+            return false;
+        }
+        self.mirror.set(mirror);
+        call.replay
+            .context
+            .with_status_painter(true, |paint_status| {
+                if !call
+                    .frame
+                    .allocate(call.resources, PlaneBuffer::Scratch, BYTES)
+                {
+                    return false;
+                }
+                let scratch = call.frame.buffer(PlaneBuffer::Scratch);
+                let Some(target) = Status::prepare_target(self, scratch) else {
+                    return false;
+                };
+                if !paint_status(unsafe { &mut *target }) {
+                    return false;
+                }
+                let stamp = unsafe { self.status.borrow().as_ref().unwrap().finish() };
+                self.attach(scratch, stamp)
+            })
+    }
     unsafe fn raster(&self, scratch: *mut u8, y: u16, rows: u16) -> bool {
         let p = self.call.replay.physical;
         let mode = p.query(physical::Query::Mode);
@@ -276,7 +329,6 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             return false;
         }
         self.fonts.replace(Some(pin));
-        self.installed.set(true);
         true
     }
 }
@@ -285,77 +337,30 @@ impl<P: physical::Physical, C: Context> Renderer for TextTurn<'_, '_, P, C> {
     fn query(&self, q: Query) -> u32 {
         self.call.query(q)
     }
-    #[inline(never)]
-    fn prepare_resident(&self) -> render::Prepared {
-        let call = self.call;
-        let (mirror, len) = call.replay.physical.framebuffer();
-        if len != STRIDE * HEIGHT || mirror.is_null() {
-            return render::Prepared::Ordinary;
-        }
-        self.mirror.set(mirror);
-        // The borrowed title and device status must be resolved before speculative allocations.
-        call.replay.context.with_status_painter(|paint_status| {
-            if call
-                .frame
-                .allocate(call.resources, PlaneBuffer::Scratch, BYTES)
-                && Status::capture(self, call.frame.buffer(PlaneBuffer::Scratch), paint_status)
-                    .is_some()
-            {
-                return;
-            }
-            self.status.take();
-            call.gray.take();
-            call.frame.owner.frame.scratch.release();
-            call.execute(Command::Highlights);
-            call.execute(Command::Page);
-            paint_status(None);
-        });
-        if self.installed.get() {
-            render::Prepared::Resident
-        } else {
-            render::Prepared::Buffered
-        }
-    }
     fn execute(&self, cmd: Command) -> u32 {
-        if matches!(cmd, Command::Status)
-            && self.call.frame.owner.frame.prewarm.state.get() == super::super::Scan::Scanning
-        {
-            // Prewarm the status fonts without lending a byte of the visible page to its pixel primitives.
-            if let Some(mut target) = unsafe { gray::snapshot() } {
-                target.glyphs.buffer = core::ptr::NonNull::<u8>::dangling().as_ptr();
-                target.glyphs.buffer_len = 0;
-                target.glyphs.rows = 0;
-                self.call.replay.context.with_status_painter(|paint| {
-                    paint(Some(&mut target));
-                });
+        match cmd {
+            Command::Status => return 0,
+            Command::BorrowScratch => {
+                return u32::from(!self.call.frame.buffer(PlaneBuffer::Scratch).is_null())
+            }
+            Command::GrayBase(mode) => {
+                let mut op = physical::Op::new(physical::Kind::GrayBase);
+                op.mode = mode as u8;
+                return self.call.replay.physical.operation(&op);
+            }
+            Command::Page => {
+                if !self
+                    .call
+                    .gray
+                    .borrow_mut()
+                    .as_mut()
+                    .is_some_and(|plan| unsafe { plan.replay() })
+                {
+                    source_lost();
+                }
                 return 0;
             }
-        }
-        if self.installed.get() {
-            match cmd {
-                Command::Status => return 0,
-                Command::BorrowScratch => {
-                    return u32::from(!self.call.frame.buffer(PlaneBuffer::Scratch).is_null())
-                }
-                Command::GrayBase(mode) => {
-                    let mut op = physical::Op::new(physical::Kind::GrayBase);
-                    op.mode = mode as u8;
-                    return self.call.replay.physical.operation(&op);
-                }
-                Command::Page => {
-                    if !self
-                        .call
-                        .gray
-                        .borrow_mut()
-                        .as_mut()
-                        .is_some_and(|plan| unsafe { plan.replay() })
-                    {
-                        source_lost();
-                    }
-                    return 0;
-                }
-                _ => {}
-            }
+            _ => {}
         }
         self.call.execute(cmd)
     }
