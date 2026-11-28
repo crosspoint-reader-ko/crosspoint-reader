@@ -11,7 +11,7 @@ from reference import compare, wire
 def run_guest(args, directory, mode):
     elf = directory / f"{mode}.elf"
     trace = directory / f"{mode}.txt"
-    subprocess.run([args.cc, "-march=rv32im", "-mabi=ilp32", "-nostdlib", "-Wl,-Ttext=0x40000000",
+    subprocess.run([args.cc, "-march=rv32im_zicsr", "-mabi=ilp32", "-nostdlib", "-Wl,-Ttext=0x40000000",
                     "-D" + mode, Path(__file__).with_name("wire_guest.S"), "-o", elf], check=True)
     proc = subprocess.run([args.qemu, "-machine", "x3", "-icount", "shift=0,sleep=off",
                            "-display", "none", "-serial", "none", "-monitor", "none", "-nic", "none",
@@ -31,7 +31,14 @@ def main(args, directory):
     assert wire(good)[0] == ["RESET", f"1312 7 {digest}"]
     print("CONTROL: exact command/data digest, seven bytes, one refresh")
 
-    for mode, reason in [("BUSY", "launch before completion"), ("EARLY_CS", "GPIO changed before completion"),
+    irq = run_guest(args, directory, "IRQ_REFILL")
+    payload = bytes.fromhex("0013") + bytes.fromhex("0111") * 64 + bytes.fromhex("0177") * 35
+    frames, _, refreshes = wire(irq)
+    assert frames == ["RESET", f"13 100 {sha256(payload).hexdigest()}", f"12 1 {sha256(bytes.fromhex('0012')).hexdigest()}"]
+    assert refreshes == 1
+    print("IRQ_REFILL: two real interrupts, 64 + 35 FIFO bytes and final CS release without a CMD poll")
+
+    for mode, reason in [("OVERLAP", "FIFO refill before completion"), ("BUSY", "launch before completion"), ("EARLY_CS", "GPIO changed before completion"),
                          ("EARLY_DISABLE", "GPIO changed before completion"), ("STALE", "stale FIFO word")]:
         bad = run_guest(args, directory, mode)
         assert f"INVALID {reason}" in bad.read_text().splitlines()

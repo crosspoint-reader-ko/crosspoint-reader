@@ -38,6 +38,9 @@ _start:
 
     li t0, DC
     sw t0, 8(s1)
+#ifdef IRQ_REFILL
+#include "wire_irq.inc"
+#else
 #ifndef DROPPED
 #ifdef SHORT
     li t0, 31
@@ -53,7 +56,11 @@ _start:
     lw t0, 0(s0)
     and t0, t0, s2
     beqz t0, fail
-#ifdef BUSY
+#ifdef OVERLAP
+    li t0, 1 << 12    // An interrupt acknowledgement cannot complete a pending transfer.
+    sw t0, 0x38(s0)
+    sw t0, 0x98(s0)
+#elif defined(BUSY)
     sw s2, 0(s0)
 #elif defined(EARLY_CS)
     li t0, CS
@@ -75,6 +82,7 @@ _start:
     sw t0, 0x98(s0)  // W1 still contains the received byte.
     sw s2, 0(s0)
     wait_idle
+#endif
 #endif
 #endif
     li t0, DC

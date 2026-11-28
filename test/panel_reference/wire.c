@@ -29,6 +29,7 @@ static GChecksum* digest;
 static uint32_t out, enable, fifo[16], bits, dma;
 static unsigned length;
 static GString* commands;
+static GByteArray* cmd_value;
 static gboolean active, pending, invalid;
 static unsigned fresh_words;
 
@@ -36,6 +37,22 @@ static void reject(const char* reason) {
   fprintf(trace, "INVALID %s\n", reason);
   fflush(trace);
   invalid = TRUE;
+}
+
+// The ISR can refill or release CS before the guest polls CMD. Reading CMD on
+// this model is side-effect free and USR clears only after SSI delivery.
+static gboolean completed(const char* busy_reason) {
+  if (!pending) return TRUE;
+  if (qemu_plugin_read_memory_hwaddr(SPI_CMD, cmd_value, 4) != QEMU_PLUGIN_HWADDR_OPERATION_OK) {
+    reject("cannot read SPI completion");
+    return FALSE;
+  }
+  if (cmd_value->data[3] & (CMD_USR >> 24)) {
+    if (busy_reason) reject(busy_reason);
+    return FALSE;
+  }
+  pending = FALSE;
+  return TRUE;
 }
 
 static void transfer(void) {
@@ -62,7 +79,7 @@ static void transfer(void) {
 
 static void access_spi(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t addr, void* arg) {
   if (invalid || addr < GPIO_OUT || addr >= SPI_FIFO_LAST + 4) return;
-  // Only a full CMD read with USR clear witnesses delivery of the last launch.
+  // The polled path already supplies the result of the authoritative CMD read.
   if (!qemu_plugin_mem_is_store(info)) {
     if (addr == SPI_CMD && qemu_plugin_mem_size_shift(info) == 2 &&
         !(qemu_plugin_mem_get_value(info).data.u32 & CMD_USR)) {
@@ -100,7 +117,7 @@ static void access_spi(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t addr, 
       bits = 1 + (v & 0x3ffff);
       return;
     case SPI_DMA_CONF:
-      if (active && pending && (v & (3u << 27)) != dma) reject("DMA configuration changed during transfer");
+      if (active && (v & (3u << 27)) != dma && !completed("DMA configuration changed during transfer")) return;
       dma = v & (3u << 27);
       return;
     case SPI_CMD:
@@ -119,15 +136,15 @@ static void access_spi(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t addr, 
       if (addr >= SPI_FIFO_FIRST && addr <= SPI_FIFO_LAST) {
         unsigned word = (addr - SPI_FIFO_FIRST) / 4;
         fifo[word] = v;
-        if (!pending) fresh_words |= 1u << word;
+        if (completed(active ? "FIFO refill before completion" : NULL)) fresh_words |= 1u << word;
       }
       return;
   }
   // The X3 GPIO model pulls disabled outputs high.
   uint32_t gpio = out | ~enable;
   gboolean selected = !(gpio & PANEL_CS);
-  if (pending && (selected || active) && ((gpio ^ previous) & (PANEL_CS | PANEL_DC | SD_CS))) {
-    reject("GPIO changed before completion");
+  if ((selected || active) && ((gpio ^ previous) & (PANEL_CS | PANEL_DC | SD_CS)) &&
+      !completed("GPIO changed before completion")) {
     return;
   }
   if (selected == active) return;
@@ -169,6 +186,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
   if (argc != 1 || strncmp(argv[0], "out=", 4)) return -1;
   trace = fopen(argv[0] + 4, "w");
   if (!trace) return -1;
+  cmd_value = g_byte_array_sized_new(4);
   commands = g_string_new(NULL);
   digest = g_checksum_new(G_CHECKSUM_SHA256);
   qemu_plugin_register_vcpu_tb_trans_cb(id, translate, NULL);
