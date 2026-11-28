@@ -22,11 +22,12 @@ def build(repo, out, addr2line):
     header = out / "banner.h"
     header.write_text(f'#undef CROSSPOINT_VERSION\n#define CROSSPOINT_VERSION "{BANNER}"\n')
     flags = f"-include {shlex.quote(str(header))} -Wl,--defsym=__fbf_source_{source}=0"
+    build_dir = out / "build"
     subprocess.run(["pio", "run", "-e", "default"], cwd=repo, check=True,
-                   env={**os.environ, "PLATFORMIO_BUILD_DIR": str(out), "PLATFORMIO_BUILD_FLAGS": flags})
+                   env={**os.environ, "PLATFORMIO_BUILD_DIR": str(build_dir), "PLATFORMIO_BUILD_FLAGS": flags})
     if clean_commit(repo) != source:
         raise ValueError("source commit changed during build")
-    firmware = out / "default"
+    firmware = build_dir / "default"
     verify_linked_source(firmware, source, addr2line)
     save(firmware / "panel-build.json", {"source": source, "firmware": image_hashes(firmware)})
 

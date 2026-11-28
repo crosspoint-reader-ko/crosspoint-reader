@@ -75,7 +75,7 @@ Build the candidate from a clean checkout. The test builder starts a fresh X3 bu
 ```sh
 CANDIDATE_SOURCE=$(git rev-parse HEAD)
 python3 "$ref/build_candidate.py" --out "$RUN/candidate-build" --addr2line "$ADDR2LINE"
-CANDIDATE_FW="$RUN/candidate-build/default"
+CANDIDATE_FW="$RUN/candidate-build/build/default"
 mkdir -p "$RUN/candidate"
 for scenario in settings-popup keyboard reader toolbar image sleep file-transfer; do
   panel_run "$scenario" --source "$CANDIDATE_SOURCE" --firmware "$CANDIDATE_FW" --out "$RUN/candidate/$scenario" \
