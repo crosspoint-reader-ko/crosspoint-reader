@@ -1,0 +1,1 @@
+#define ETS_SPI2_INTR_SOURCE 1
