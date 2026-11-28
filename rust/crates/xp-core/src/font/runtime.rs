@@ -293,6 +293,12 @@ impl Scan {
     }
 }
 
+#[repr(C)]
+pub struct PresentationState {
+    pub bits: core::sync::atomic::AtomicU32,
+    _reserved: usize,
+}
+
 /// One cache/scan owner in final storage. Calls are serialized; vector pressure
 /// may reenter eviction while the scan's immutable input remains borrowed.
 #[repr(C)]
@@ -300,8 +306,8 @@ pub struct FontCacheOwner {
     cache: UnsafeCell<Cache>,
     decoder: UnsafeCell<Decoder>,
     scan: UnsafeCell<Scan>,
-    // Reserved words keep the aggregate registry/cache footprint unchanged.
-    _placement: [usize; 2],
+    // Uses the reserved cache storage on both supported word sizes.
+    pub presentation: PresentationState,
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<FontCacheOwner>() == 3604);

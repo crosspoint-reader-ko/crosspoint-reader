@@ -294,9 +294,117 @@ pub(crate) unsafe fn end(owner: *const Owner) {
         &mut Compat(owner),
     );
 }
+#[cfg(any(test, feature = "display-uc8253"))]
+mod presentation {
+    use super::{release_now, Owner};
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    const PIN: u32 = 1 << 31;
+    const WRITER: u32 = 1 << 5;
+
+    fn update(state: &AtomicU32, f: impl Fn(u32) -> u32) -> u32 {
+        let mut old = state.load(Ordering::Acquire);
+        loop {
+            let new = f(old);
+            if new == old {
+                return old;
+            }
+            #[cfg(target_has_atomic = "32")]
+            let result = state.compare_exchange(old, new, Ordering::AcqRel, Ordering::Acquire);
+            #[cfg(not(target_has_atomic = "32"))]
+            let result = {
+                extern "C" {
+                    fn __atomic_compare_exchange_4(
+                        p: *mut u32,
+                        expected: *mut u32,
+                        value: u32,
+                        success: i32,
+                        failure: i32,
+                    ) -> bool;
+                }
+                let mut expected = old;
+                if unsafe { __atomic_compare_exchange_4(state.as_ptr(), &mut expected, new, 4, 2) }
+                {
+                    Ok(old)
+                } else {
+                    Err(expected)
+                }
+            };
+            match result {
+                Ok(_) => return old,
+                Err(next) => old = next,
+            }
+        }
+    }
+
+    pub(crate) struct PresentationFonts(*const Owner);
+    impl PresentationFonts {
+        // The render lock owns the face registrations. Reserve the backing caches
+        // before validating their glyphs, excluding even an in-progress eviction.
+        pub(crate) unsafe fn acquire(owner: *const Owner) -> Option<Self> {
+            let cache = &*owner.as_ref()?.cache.get();
+            (update(&cache.presentation.bits, |s| if s == 0 { PIN } else { s }) == 0)
+                .then(|| Self(owner))
+        }
+        #[cfg(test)]
+        pub(crate) fn pending(&self) -> u32 {
+            unsafe {
+                (&*(*self.0).cache.get())
+                    .presentation
+                    .bits
+                    .load(Ordering::Acquire)
+                    & (WRITER - 1)
+            }
+        }
+    }
+    impl Drop for PresentationFonts {
+        fn drop(&mut self) {
+            unsafe {
+                let state = &(&*(*self.0).cache.get()).presentation.bits;
+                // Keep admission closed while delivering deferred frees.
+                let pending = update(state, |_| WRITER) & (WRITER - 1);
+                for operation in 0..=4 {
+                    if pending & (1 << operation) != 0 {
+                        release_now(self.0, operation);
+                    }
+                }
+                update(state, |s| s - WRITER);
+            }
+        }
+    }
+    pub(super) unsafe fn release(owner: *const Owner, op: u8) -> usize {
+        if op > 4 {
+            return 0;
+        }
+        let state = &(&*(*owner).cache.get()).presentation.bits;
+        let old = update(state, |s| {
+            if s & PIN != 0 {
+                s | (1 << op)
+            } else {
+                s + WRITER
+            }
+        });
+        if old & PIN != 0 {
+            return 0;
+        }
+        let freed = release_now(owner, op);
+        update(state, |s| s - WRITER);
+        freed
+    }
+}
+#[cfg(any(test, feature = "display-uc8253"))]
+pub(crate) use presentation::PresentationFonts;
+
 /// # Safety
-/// Serialized cache mutation; every glyph/source loan has ended.
+/// Owner and its registered faces remain live. Cache mutations outside a
+/// resident presentation retain the caller's existing serialization contract.
 pub(crate) unsafe fn release(owner: *const Owner, operation: u8) -> usize {
+    #[cfg(any(test, feature = "display-uc8253"))]
+    return presentation::release(owner, operation);
+    #[cfg(not(any(test, feature = "display-uc8253")))]
+    release_now(owner, operation)
+}
+unsafe fn release_now(owner: *const Owner, operation: u8) -> usize {
     let cache = &*(*owner).cache.get();
     let registry = ptr::addr_of!((*owner).registry);
     if operation <= 1 {

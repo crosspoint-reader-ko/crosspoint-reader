@@ -34,6 +34,11 @@ mod web;
 mod web_cases;
 
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static HEAP_SAMPLES: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static ADMISSION_DURING_EVICTION: core::cell::Cell<*const Owner> =
+        const { core::cell::Cell::new(ptr::null()) };
+}
 // Third slot word mirrors the HAL handle: 0 before open, 1 with I/O active, 2 after
 // close. Native asserts when read/seek/close reach a slot that was never opened.
 const NO_HANDLE: usize = 0;
@@ -41,6 +46,47 @@ const OPEN_HANDLE: usize = 1;
 const CLOSED_HANDLE: usize = 2;
 unsafe fn handle_word(slot: *mut xp_core::sdfont::io::Slot) -> *mut usize {
     slot.cast::<usize>().add(2)
+}
+
+#[test]
+fn resident_turn_defers_each_cache_release_until_detach() {
+    for operation in 0..=4 {
+        let generation = AtomicU32::new(1);
+        let mut storage = Box::<Owner>::new_uninit();
+        let owner = storage.as_mut_ptr();
+        unsafe {
+            xp_font_registry_init(owner, &generation, ptr::null_mut());
+            let pin = font_runtime::PresentationFonts::acquire(owner).unwrap();
+            assert!(font_runtime::PresentationFonts::acquire(owner).is_none());
+            HEAP_SAMPLES.set(0);
+            assert_eq!(font_runtime::release(owner, operation), 0);
+            assert_eq!(HEAP_SAMPLES.get(), 0);
+            assert_eq!(generation.load(Ordering::Relaxed), 1);
+            assert_eq!(pin.pending(), 1 << operation);
+            drop(pin);
+            // The three pressure sinks sample heap before and after the actual eviction.
+            assert_eq!(HEAP_SAMPLES.get(), if operation >= 2 { 2 } else { 0 });
+            let held = font_runtime::PresentationFonts::acquire(owner).unwrap();
+            assert_eq!(held.pending(), 0);
+            if operation <= 2 {
+                assert_eq!(generation.load(Ordering::Relaxed), 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn admission_cannot_overtake_an_eviction_already_in_progress() {
+    let generation = AtomicU32::new(1);
+    let mut storage = Box::<Owner>::new_uninit();
+    let owner = storage.as_mut_ptr();
+    unsafe {
+        xp_font_registry_init(owner, &generation, ptr::null_mut());
+        ADMISSION_DURING_EVICTION.set(owner);
+        font_runtime::release(owner, 3);
+        assert!(ADMISSION_DURING_EVICTION.get().is_null());
+        assert!(font_runtime::PresentationFonts::acquire(owner).is_some());
+    }
 }
 
 #[test]
@@ -97,6 +143,11 @@ unsafe extern "C" fn esp_timer_get_time() -> i64 {
 }
 #[no_mangle]
 unsafe extern "C" fn heap_caps_get_free_size(_: u32) -> usize {
+    let contender = ADMISSION_DURING_EVICTION.replace(ptr::null());
+    if !contender.is_null() {
+        assert!(font_runtime::PresentationFonts::acquire(contender).is_none());
+    }
+    HEAP_SAMPLES.set(HEAP_SAMPLES.get() + 1);
     0
 }
 
