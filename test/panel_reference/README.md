@@ -27,7 +27,7 @@ Run the fast checks in the usual host build:
 ctest --test-dir build/test --output-on-failure -R '^(PanelReferenceReaders|boot_ui_abi|UiSceneTarget|keyboard_strip_target|Reader(Status|Error|Popup)Pixels|PageGolden)$'
 ```
 
-The slower decoded-image check uses the existing PageGolden configuration:
+The slower decoded-image check runs 76 schedules. It tests 18 public EPUBs and one synthetic fixture in four configurations each. The decoded-image comparison uses the full paint from the same executable as the pixel reference.
 
 ```sh
 cmake -S test/page_golden -B build/reference-strips -G Ninja -DCMAKE_BUILD_TYPE=Release \
