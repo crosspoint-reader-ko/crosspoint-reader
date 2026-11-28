@@ -8,6 +8,9 @@
 class PreparedHeader {
   freeink::ui::HeaderProps props{};
   freeink::ui::Rect band{};
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  freeink::ui::DeviceContext device{};
+#endif
   char percentage[8]{};
   char clock[10]{};
 

@@ -142,6 +142,8 @@ unsafe impl Host for NativeHost {
     fn chrome(&self, command: &Command, clip: Rect, title: &CStr, icon: u8) {
         unsafe { xp_settings_shell_paint(command, clip, title.as_ptr(), icon) };
     }
+    // Keep the footer label array off the shared header resource callback stack.
+    #[cfg_attr(feature = "simple-band-compare", inline(never))]
     fn footer(&self) {
         let labels =
             [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN].map(|id| text(self.translate(id)));

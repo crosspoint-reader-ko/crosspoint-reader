@@ -22,6 +22,10 @@ class PreparedGfxTarget final : public freeink::ui::DrawTarget {
     for (FontId slot = 0; slot < Target::FONT_SLOTS; ++slot) target.setFont(slot, fonts[slot]);
   }
 
+  freeink::ui::DrawTarget& targetForPass() {
+    if (PreparedScreenText::preparingOrReplaying(renderer)) return *this;
+    return target;
+  }
   freeink::ui::DeviceContext deviceContext() const { return target.deviceContext(); }
   Rect clipRect() const override { return target.clipRect(); }
   bool setClipRect(Rect rect) override { return target.setClipRect(rect); }

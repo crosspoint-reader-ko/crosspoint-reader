@@ -832,6 +832,25 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                 paint_callback = callback
         valid_callback = callback
         source_roots = []
+        if "settings::NativeHost" in owner:
+            # The settings callback releases its header frame before entering the four-label footer.
+            footer = owner.split(">::paint")[0] + ">::footer"
+            im.edge(paint_callback, footer)
+            im.prove_restored(paint_callback, footer)
+            assert (paint_callback, footer) in im.restored
+            (pc,) = struct.unpack("<I", im.bytes_at(table_addr + 104, 4))
+            native_footer = im.address[pc]
+            assert native_footer.startswith("rustAppResources(") and "XpAppText const*" in native_footer
+            im.indirect(footer, native_footer, "a1", [*im.lines(footer, r"lw\s+a1,104\(a0\)"),
+                                                     f"{resource_table}+104 = {pc:#x}"])
+            indirect[footer].add(native_footer)
+            im.raster_resource(paint_callback, im.initializer(owner, paint_callback))
+            for label, row in routes.items():
+                chain = names(row)
+                if label.startswith("s1-render-footer-") and native_footer in chain:
+                    start = chain[:chain.index(RASTER) + 1]
+                    record("settings/root-footer/" + label, row["task"],
+                           start + [paint_callback, footer] + chain[chain.index(native_footer):], label)
         if "network_modes" in owner:
             table = "XP_NETWORK_MODES_PHYSICAL"
             pc, _ = im.objects[table]
@@ -1121,16 +1140,40 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         continuation("boot/" + mode, "loop", boot_prefix + pre + cpp_render[:-1] + raster, callback)
 
 
+def check_parent(report, parent):
+    if parent["mode"] != report["mode"] or parent["elf"] == report["elf"]:
+        raise ValueError("expected a distinct parent ELF in the same build mode")
+    keys = parent["routes"].keys() & report["routes"].keys()
+    settings = "inherited/s1-render-header-BaseTheme--owned-list-header-bookmarks"
+    required = {settings}
+    if report["mode"] == "compare":
+        required.update("crash/" + phase + "/PreparedHeader::paint(GfxRenderer const&) const"
+                        for phase in ("buffered", "band"))
+    if not required <= keys:
+        raise ValueError(f"matching parent and candidate routes missing: {sorted(required - keys)}")
+    growing = {k: report["routes"][k] for k in keys if report["routes"][k]["total"] > parent["routes"][k]["total"]}
+    failures = sorted(k for k, row in growing.items() if row["margin"] < 800)
+    report["parent"] = dict(elf=parent["elf"], matched=len(keys), growing=len(growing),
+                            minimum_growing_margin=min((r["margin"] for r in growing.values()), default=None),
+                            protected={k: [parent["routes"][k]["total"], report["routes"][k]["total"]]
+                                       for k in sorted(required)}, failures=failures)
+    report["failures"] = sorted(set(report["failures"]) | set(failures))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", required=True, type=Path)
     parser.add_argument("--base-audit", type=Path, help="regenerate the pinned comparison totals from this audit")
+    parser.add_argument("--parent-report", type=Path, help="also enforce growth against the integration parent in this mode")
     parser.add_argument("--mode", choices=("release", "compare"), required=True)
     parser.add_argument("--output", required=True, type=Path)
     if not __debug__:
         parser.error("run the stack audit with assertions enabled")
     args = parser.parse_args()
     report = audit(args.audit, args.base_audit, args.mode)
+    if args.parent_report:
+        check_parent(report, read(args.parent_report))
+        print("Integration parent", report["parent"])
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print({k: report[k] for k in ("mode", "elf", "maxima", "minimum_growing_margin", "growing")})
     if report["failures"]:
