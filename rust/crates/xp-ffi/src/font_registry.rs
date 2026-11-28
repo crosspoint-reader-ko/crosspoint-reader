@@ -237,6 +237,11 @@ pub unsafe extern "C" fn xp_font_registry_source(
     (*out).captured_generation = (*generation).load(core::sync::atomic::Ordering::Relaxed);
     (*out).font = font;
     if (*font).vector_bitmap_handler.is_some() {
+        #[cfg(any(
+            feature = "app-test",
+            all(feature = "vector-fonts", feature = "display-uc8253")
+        ))]
+        (*(*owner).cache.get()).decline_screen();
         return;
     }
     if (*font).interval_count != 0 {

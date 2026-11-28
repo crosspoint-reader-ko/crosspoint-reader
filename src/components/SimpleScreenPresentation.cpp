@@ -117,7 +117,13 @@ bool SimpleScreenPresentation::paintBand(const XpGlyphTarget& target) {
   if (!fonts.readyForBands()) return false;
 #endif
   const XpUiPaint bindings{this, nullptr, nullptr, valid, paintResource};
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (!text.beginBand()) return false;
+  const bool painted = renderer.drawUiScene(scene, target, &bindings);
+  return text.finishPass() && painted;
+#else
   return renderer.drawUiScene(scene, target, &bindings);
+#endif
 }
 
 bool SimpleScreenPresentation::paintBuffered() {
@@ -125,9 +131,9 @@ bool SimpleScreenPresentation::paintBuffered() {
   if (!renderer.drawUiScene(scene, &bindings)) return false;
   buffered = true;
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
-  while (nextComparisonBand()) {
-    // nextComparisonBand has already bound and admitted this target.
-    if (!renderer.drawUiScene(scene, &bindings)) break;
+  if (beginComparison() && renderer.drawUiScene(scene, &bindings)) {
+    while (nextComparisonBand() && renderer.drawUiScene(scene, &bindings)) {
+    }
   }
   endComparison();
 #endif
@@ -216,32 +222,42 @@ void xp_native_simple_release(void* context) {
 }
 
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
-bool SimpleScreenPresentation::nextComparisonBand() {
+bool SimpleScreenPresentation::beginComparison() {
   buffered = true;
   XpPageTarget page{};
   renderer.pageTarget(page);
-  auto& target = page.glyphs;
+  const auto& target = page.glyphs;
   constexpr int rows = GfxRenderer::comparisonBandRows;
+  if (!prepareBands()) {
+    LOG_ERR("FBF", "Screen font resources unavailable for replay");
+    return false;
+  }
+  if (!target.buffer || target.strip || target.plane != GfxRenderer::BW) return false;
+  comparisonBand = makeUniqueNoThrow<uint8_t[]>(rows * target.stride);
   if (!comparisonBand) {
-    if (!prepareBands()) {
-      LOG_ERR("FBF", "Screen font resources unavailable for replay");
+    LOG_ERR("FBF", "Cannot allocate comparison band");
+    return false;
+  }
+  reference = target.buffer;
+  text.beginPreparation();
+  renderer.beginStripTarget(comparisonBand.get(), 0, std::min<int32_t>(rows, target.height));
+  return true;
+}
+
+bool SimpleScreenPresentation::nextComparisonBand() {
+  if (!text.finishPass()) return false;
+  XpPageTarget page{};
+  renderer.pageTarget(page);
+  const auto& target = page.glyphs;
+  constexpr int rows = GfxRenderer::comparisonBandRows;
+  if (comparisonRows) {
+    if (memcmp(comparisonBand.get(), reference + previousRow * target.stride, comparisonRows * target.stride))
       return false;
-    }
-    if (!target.buffer || target.strip || target.plane != GfxRenderer::BW) return false;
-    comparisonBand = makeUniqueNoThrow<uint8_t[]>(rows * target.stride);
-    if (!comparisonBand) {
-      LOG_ERR("FBF", "Cannot allocate comparison band");
-      return false;
-    }
-    reference = target.buffer;
-  } else {
-    if (memcmp(comparisonBand.get(), reference + previousRow * target.stride, comparisonRows * target.stride)) {
-      return false;
-    }
     previousRow += comparisonRows;
     ++comparedBands;
   }
   if (previousRow >= target.height) return false;
+  if (!text.beginBand()) return false;
   comparisonRows = std::min<int32_t>(rows, target.height - previousRow);
   memset(comparisonBand.get(), 0xa5, comparisonRows * target.stride);
   renderer.beginStripTarget(comparisonBand.get(), previousRow, comparisonRows);
@@ -258,8 +274,9 @@ void SimpleScreenPresentation::endComparison() {
   }
 }
 
-uint8_t xp_native_simple_next_band(void* context) {
-  return static_cast<RustScreenPresentation*>(context)->nextComparisonBand();
+uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
+  auto& screen = *static_cast<RustScreenPresentation*>(context);
+  return prepareText ? screen.beginComparison() : screen.nextComparisonBand();
 }
 #endif
 #endif

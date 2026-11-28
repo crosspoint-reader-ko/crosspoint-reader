@@ -17,6 +17,16 @@ parts += [definition(theme, "void BaseTheme::drawHintLabel(").replace("BaseTheme
 for method in ("drawHelpText", "drawSubHeader"):
     body = definition(theme, "void BaseTheme::" + method + "(")
     parts.append(body.replace("BaseTheme::", "").replace(") const {", ") {"))
+theme_footers = []
+for folder, theme_type in (("lyra", "LyraTheme"), ("roundedraff", "RoundedRaffTheme")):
+    source = (root / "src/components/themes" / folder / (theme_type + ".cpp")).read_text()
+    signatures = ["void " + theme_type + "::drawButtonHints("]
+    if theme_type == "LyraTheme":
+        signatures.append("void LyraTheme::drawSubHeader(")
+    for signature in signatures:
+        body = definition(source, signature).replace(theme_type + "::draw", theme_type + "Draw")
+        theme_footers.append(body.replace(") const {", ") {"))
+output.with_name("theme_footers.inc").write_text("\n\n".join(theme_footers) + "\n")
 output.write_text("\n\n".join(parts) + "\n")
 output.with_name("sync_row.inc").write_text(definition(clock, "void ClockSettingsActivity::prepareRows(") + "\n")
 

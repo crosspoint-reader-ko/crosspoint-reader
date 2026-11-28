@@ -3,6 +3,7 @@
 #include <FontDecompressor.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
+#include <PreparedGfxTarget.h>
 #include <builtinFonts/all.h>
 #include <fontIds.h>
 

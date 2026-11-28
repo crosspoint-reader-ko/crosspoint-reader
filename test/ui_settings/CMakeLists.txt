@@ -23,6 +23,8 @@ target_compile_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,CO
 target_link_options(SettingsTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(SettingsTarget PRIVATE ScreenBandChromeX3 simple_compare_host)
 add_test(NAME ui_settings_pixels COMMAND SettingsTarget)
+add_test(NAME ui_settings_russian_preview COMMAND SettingsTarget)
+set_tests_properties(ui_settings_russian_preview PROPERTIES ENVIRONMENT "FBF_RUSSIAN_PREVIEW=1")
 
 add_test(NAME ui_settings_ble_bridge COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_ble_bridge.py ${XP_FFI_HOST_ARCHIVE})

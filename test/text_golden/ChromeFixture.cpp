@@ -3,6 +3,7 @@
 #include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
 #include <Memory.h>
+#include <PreparedGfxTarget.h>
 #include <xp_hal.h>
 #include <xp_simple_screen.h>
 #include <xp_ui_boot.h>
@@ -16,6 +17,7 @@
 #include "../ui_runtime/app_leaves.h"
 #include "BandComparison.h"
 #include "OwnerReference.h"
+#include "ScreenHeap.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"

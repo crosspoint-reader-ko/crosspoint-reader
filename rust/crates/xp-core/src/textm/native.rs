@@ -407,12 +407,16 @@ impl FontFace for FlashFace<'_> {
     }
 }
 
+pub(crate) fn bidi_workspace_byte(b: u8) -> bool {
+    (0xd6..=0xdb).contains(&b)
+}
+
 pub fn needs_bidi_workspace(text: &[u8], direction: i32) -> bool {
     direction == 1
         || text
             .iter()
             .take_while(|&&b| b != 0)
-            .any(|&b| (0xd6..=0xdb).contains(&b))
+            .any(|&b| bidi_workspace_byte(b))
 }
 
 pub fn with_visual<T>(

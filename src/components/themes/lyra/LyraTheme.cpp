@@ -1,5 +1,6 @@
-#include "LyraTheme.h"
-
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+#endif
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "LyraTheme.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "components/icons/blocks.h"
@@ -53,7 +55,14 @@ void LyraTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char
     labelWidth = std::max(0, contentWidth - rightLabelWidth - hPaddingInSelection);
   }
 
-  if (labelWidth > 0) {
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  const bool prepared =
+      labelWidth > 0 && PreparedScreenText::native(renderer, UI_10_FONT_ID, label, labelWidth,
+                                                   {rect.x + LyraMetrics::values.contentSidePadding, rect.y + 6, 0, 0});
+#else
+  constexpr bool prepared = false;
+#endif
+  if (labelWidth > 0 && !prepared) {
     auto truncatedLabel = renderer.truncatedText(UI_10_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
     renderer.drawText(UI_10_FONT_ID, rect.x + LyraMetrics::values.contentSidePadding, rect.y + 6,
                       truncatedLabel.c_str(), true, EpdFontFamily::REGULAR);

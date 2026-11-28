@@ -77,5 +77,12 @@ static LyraTheme lyra;
 static BaseTheme* active = &classic;
 #define GUI (*active)
 static GfxRenderer* target;
+#ifdef PREVIEW_RUSSIAN_TITLE
+static const char* localizedPreview(const char* key) {
+  return std::getenv("FBF_RUSSIAN_PREVIEW") && !strcmp(key, "STR_EXAMPLE_BOOK") ? "Название книги" : key;
+}
+#define tr(id) localizedPreview(#id)
+#else
 #define tr(id) #id
+#endif
 #include "status_native.inc"

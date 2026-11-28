@@ -1,6 +1,9 @@
 #include "PreparedHeader.h"
 
 #include <cstdio>
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedGfxTarget.h>
+#endif
 
 #include "UIScale.h"
 
@@ -24,6 +27,17 @@ void PreparedHeader::capture(const GfxRenderer& renderer, Rect rect, const char*
 
 void PreparedHeader::paint(const GfxRenderer& renderer) const {
   const auto fonts = uiScaleSpec();
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (PreparedScreenText::preparingOrReplaying(renderer)) {
+    PreparedGfxTarget target(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID);
+    const auto device = target.deviceContext();
+    const fui::InputSnapshot input{};
+    fui::InteractionBuffer<1> hits;
+    fui::Frame<1> frame(target, device, input, hits);
+    fui::header(frame, band, props);
+    return;
+  }
+#endif
   fui::GfxRendererFrame<1> ui(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId);
   ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
   fui::header(ui.frame, band, props);

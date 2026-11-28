@@ -11,9 +11,9 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(FONT_SDK ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont)
 file(GLOB FT_SOURCES ${FONT_SDK}/src/freetype/*.c)
 set(INSTRUMENTED ${CMAKE_CURRENT_BINARY_DIR}/instrumented)
-add_custom_command(OUTPUT ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
+add_custom_command(OUTPUT ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/instrument.py ${REPO_ROOT} ${INSTRUMENTED}
-  DEPENDS instrument.py ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
+  DEPENDS instrument.py ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
   VERBATIM)
 add_executable(TextGolden TextGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
 
@@ -61,19 +61,25 @@ add_test(NAME UiSceneTarget COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 add_executable(BootSplashPixels ../boot_ui/SplashPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+set(PREPARED_TEXT_SOURCES
+  ${REPO_ROOT}/lib/GfxRenderer/PreparedTextLines.cpp
+  ${REPO_ROOT}/lib/GfxRenderer/PreparedUiLabel.cpp
+  ${INSTRUMENTED}/PreparedScreenText.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ScreenHeap.cpp)
+target_sources(BootSplashPixels PRIVATE ${PREPARED_TEXT_SOURCES})
 target_include_directories(BootSplashPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
-  BOOT_OWNER_PIXELS XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
+  BOOT_OWNER_PIXELS XP_FFI_HOST_FAULT_INJECTION XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
 target_compile_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(BootSplashPixels PRIVATE xp_ffi_host)
 add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
+  DEPENDS clock_methods.py ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
+          ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/boot_sleep/BootActivity.cpp ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/activities/boot_sleep/BootUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
           ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${REPO_ROOT}/src/activities/settings/ClockSettingsActivity.cpp
@@ -81,14 +87,45 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
   ${REPO_ROOT}/src/components/PreparedHeader.cpp ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_sources(ClockRolloverPixels PRIVATE ${PREPARED_TEXT_SOURCES})
 target_include_directories(ClockRolloverPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
   $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
-  XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
+  XP_FFI_HOST_FAULT_INJECTION XP_FBF_COMPARE=1 TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
 target_compile_options(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(ClockRolloverPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(ClockRolloverPixels PRIVATE xp_ffi_host)
 add_test(NAME ClockRolloverPixels COMMAND ClockRolloverPixels)
+
+# Compile profile constants against the pinned SDK in a TU independent of the renderer's HAL stub.
+add_library(TextBoardProfiles STATIC TextProfile.cpp)
+target_include_directories(TextBoardProfiles PRIVATE ${REPO_ROOT}/freeink-sdk/libs/hardware/BoardConfig/include
+  ${REPO_ROOT}/test/display_trace/stubs ${REPO_ROOT}/test/display_trace)
+target_compile_definitions(TextBoardProfiles PRIVATE FREEINK_DEVICE_X3=1)
+add_executable(ThemeTextPixels ThemeTextPixels.cpp ProfileFontPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp
+  ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_compile_definitions(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>
+  TEST_THEME_PROFILES TEST_DISPLAY_WIDTH=800 TEST_DISPLAY_HEIGHT=552 XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
+target_include_directories(ThemeTextPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
+  $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+target_compile_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
+target_link_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
+target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles)
+add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+set(PSRAM_TEXT_PROFILES sticky xteink_x4_pro xteink_x4_classic metalio_eink4 m5stack_paper_mono eego_a4 picco)
+foreach(profile IN LISTS PSRAM_TEXT_PROFILES)
+  add_test(NAME VectorTextDeclines_${profile} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/profile_fonts.py
+    $<TARGET_FILE:ThemeTextPixels> ${profile} vector ${REPO_ROOT}/lib/EpdFont/builtinFonts/source/NotoSans/NotoSans-Regular.ttf)
+endforeach()
+foreach(profile xteink_x3 xteink_x3_uc8279 xteink_x4 ${PSRAM_TEXT_PROFILES})
+  add_test(NAME ResidentTextPixels_${profile} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/profile_fonts.py
+    $<TARGET_FILE:ThemeTextPixels> ${profile} sd ${CMAKE_CURRENT_SOURCE_DIR}/fonts/NotoSansHebrew_14.cpfont.gz)
+endforeach()
+add_test(NAME PreparedColdBidiFailure COMMAND ThemeTextPixels bidi-fault)
+add_test(NAME ScreenBandHeapGuard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/heap_guard.py
+  $<TARGET_FILE:ThemeTextPixels>)
 
 # Only the screen fixtures enter the UC8253 diagnostic Rust path. Other host
 # binaries retain the ordinary app-test archive and their existing paint callbacks.
@@ -104,11 +141,11 @@ add_library(simple_compare_host INTERFACE)
 add_dependencies(simple_compare_host simple_compare_archive xp_ffi_host_i18n)
 target_sources(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
 target_include_directories(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_INCLUDE_DIRECTORIES>)
-target_compile_definitions(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_COMPILE_DEFINITIONS>)
+target_compile_definitions(simple_compare_host INTERFACE XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_COMPILE_DEFINITIONS>)
 target_link_libraries(simple_compare_host INTERFACE ${COMPARE_ARCHIVE})
 
 foreach(chrome ScreenBandChrome ScreenBandChromeX3)
-  add_library(${chrome} STATIC ChromeFixture.cpp PreviewFixture.cpp
+  add_library(${chrome} STATIC ${PREPARED_TEXT_SOURCES} ChromeFixture.cpp PreviewFixture.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc
     ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp)
   target_include_directories(${chrome} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
@@ -118,6 +155,15 @@ foreach(chrome ScreenBandChrome ScreenBandChromeX3)
   target_link_libraries(${chrome} PRIVATE simple_compare_host)
 endforeach()
 target_compile_definitions(ScreenBandChromeX3 PUBLIC TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528 PRIVATE APP_OWNER_PIXELS)
+
+if(NOT APPLE)
+  foreach(target BootSplashPixels ClockRolloverPixels ThemeTextPixels simple_compare_host)
+    target_link_options(${target} INTERFACE LINKER:--wrap=malloc LINKER:--wrap=calloc LINKER:--wrap=realloc)
+  endforeach()
+  foreach(target BootSplashPixels ClockRolloverPixels ThemeTextPixels)
+    target_link_options(${target} PRIVATE LINKER:--wrap=malloc LINKER:--wrap=calloc LINKER:--wrap=realloc)
+  endforeach()
+endif()
 
 set(LIBRARY_HEADER_TEST ${REPO_ROOT}/test/ui_header)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc

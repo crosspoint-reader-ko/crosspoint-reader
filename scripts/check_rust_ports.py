@@ -714,6 +714,13 @@ def main():
             for line in args.dynamic_lock.read_text().splitlines()
             if line.strip()
         }
+        release_dynamic = dynamic_lock
+        if args.fbf_compare:
+            extra_dynamic = HERE / "rust_ports/fbf-compare.dynamic.lock"
+            extra_slots = {tuple(row.split()) for row in extra_dynamic.read_text().splitlines()}
+            if overlap := dynamic_lock & extra_slots:
+                raise ValueError(f"comparison lock duplicates release slots: {sorted(overlap)}")
+            dynamic_lock = dynamic_lock | extra_slots
         errors += compare_dynamic(dynamic, dynamic_lock)
         lock = {
             tuple(line.split())
@@ -735,8 +742,9 @@ def main():
                 "".join(f"{root} {symbol}\n" for root, symbol in sorted(rows))
             )
         if args.write_dynamic_lock:
+            slots = dynamic - release_dynamic if args.fbf_compare else dynamic
             args.write_dynamic_lock.write_text(
-                "".join(" ".join(slot) + "\n" for slot in sorted(dynamic))
+                "".join(" ".join(slot) + "\n" for slot in sorted(slots))
             )
         inventory = {
             group: {

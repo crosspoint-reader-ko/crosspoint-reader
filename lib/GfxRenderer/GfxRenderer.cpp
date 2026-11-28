@@ -1,4 +1,7 @@
 #include "GfxRenderer.h"
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include "PreparedScreenText.h"
+#endif
 
 #include <BidiUtils.h>
 #include <BoardConfig.h>
@@ -427,6 +430,9 @@ int GfxRenderer::getTextWidth(const int fontId, const char* text, const EpdFontF
 
 void GfxRenderer::drawCenteredText(const int fontId, const int y, const char* text, const bool black,
                                    const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir) const {
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (baseDir == BidiUtils::BidiBaseDir::AUTO && PreparedScreenText::replayNext(*this)) return;
+#endif
   const int x = (getScreenWidth() - getTextWidth(fontId, text, style, baseDir)) / 2;
   drawText(fontId, x, y, text, black, style, baseDir);
 }
@@ -434,6 +440,12 @@ void GfxRenderer::drawCenteredText(const int fontId, const int y, const char* te
 void GfxRenderer::drawText(const int fontId, const int x, const int y, const char* text, const bool black,
                            const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
                            const int8_t tracking) const {
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (preparedText && baseDir == BidiUtils::BidiBaseDir::AUTO && !tracking) {
+    preparedText->plain(fontId, x, y, text, black, style, false);
+    return;
+  }
+#endif
   drawGlyphRun(fontId, x, y, text, black, style, baseDir, tracking, false);
 }
 
@@ -1808,6 +1820,12 @@ int GfxRenderer::getTextHeight(const int fontId) const {
 
 void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y, const char* text, const bool black,
                                       const EpdFontFamily::Style style) const {
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (preparedText) {
+    preparedText->plain(fontId, x, y, text, black, style, true);
+    return;
+  }
+#endif
   drawGlyphRun(fontId, x, y, text, black, style, BidiUtils::BidiBaseDir::LTR, 0, true);
 }
 

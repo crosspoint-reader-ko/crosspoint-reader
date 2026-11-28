@@ -1,6 +1,9 @@
 #include "RoundedRaffTheme.h"
 
 #include <GfxRenderer.h>
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+#endif
 #include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -80,21 +83,32 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   }
 
   const bool backDisabled = (btn1 == nullptr || btn1[0] == '\0');
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  const bool copyLabels = !PreparedScreenText::preparingOrReplaying(renderer);
+  const bool measureLabels = !PreparedScreenText::replaying(renderer);
+#else
+  constexpr bool copyLabels = true;
+  constexpr bool measureLabels = true;
+#endif
+  // The frozen presentation owns its labels through every band.
+  const std::string backCopy = copyLabels && !backDisabled ? std::string(btn1) : "";
+  const std::string selectCopy = copyLabels && btn2 && *btn2 ? std::string(btn2) : "";
+  const std::string upCopy = copyLabels && btn3 && *btn3 ? std::string(btn3) : "";
+  const std::string downCopy = copyLabels && btn4 && *btn4 ? std::string(btn4) : "";
+  const char* backLabel = copyLabels ? backCopy.c_str() : btn1;
+  const char* selectText = !copyLabels && btn2 ? btn2 : selectCopy.c_str();
+  const char* upText = !copyLabels && btn3 ? btn3 : upCopy.c_str();
+  const char* downText = !copyLabels && btn4 ? btn4 : downCopy.c_str();
   const int leftGroupX = sidePadding;
   const int rightGroupX = leftGroupX + groupWidth + groupGap;
-  const std::string backLabel = backDisabled ? "" : std::string(btn1);
-  // Callers should provide the button labels. If a label is not specified, it should render empty.
-  const std::string selectText = (btn2 && btn2[0] != '\0') ? std::string(btn2) : "";
-  const std::string upText = (btn3 && btn3[0] != '\0') ? std::string(btn3) : "";
-  const std::string downText = (btn4 && btn4[0] != '\0') ? std::string(btn4) : "";
 
   // Ensure button hints always "win" visually even if other elements accidentally render into this area.
   renderer.fillRect(leftGroupX, hintY, groupWidth, hintHeight, false);
   renderer.fillRect(rightGroupX, hintY, groupWidth, hintHeight, false);
 
   renderer.drawRoundedRect(leftGroupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
-  const int selectWidth = renderer.getTextWidth(kGuideFontId, selectText.c_str(), EpdFontFamily::REGULAR);
-  const int downWidth = renderer.getTextWidth(kGuideFontId, downText.c_str(), EpdFontFamily::REGULAR);
+  const int selectWidth = measureLabels ? renderer.getTextWidth(kGuideFontId, selectText, EpdFontFamily::REGULAR) : 0;
+  const int downWidth = measureLabels ? renderer.getTextWidth(kGuideFontId, downText, EpdFontFamily::REGULAR) : 0;
   constexpr int innerEdgePadding = 16;
 
   const int backX = leftGroupX + innerEdgePadding;
@@ -103,14 +117,14 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   const int downX = rightGroupX + groupWidth - innerEdgePadding - downWidth;
 
   if (!backDisabled) {
-    renderer.drawText(kGuideFontId, backX, textY, backLabel.c_str(), true, EpdFontFamily::REGULAR);
+    renderer.drawText(kGuideFontId, backX, textY, backLabel, true, EpdFontFamily::REGULAR);
   }
-  renderer.drawText(kGuideFontId, selectX, textY, selectText.c_str(), true, EpdFontFamily::REGULAR);
+  renderer.drawText(kGuideFontId, selectX, textY, selectText, true, EpdFontFamily::REGULAR);
 
   renderer.drawRoundedRect(rightGroupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
 
-  renderer.drawText(kGuideFontId, upX, textY, upText.c_str(), true, EpdFontFamily::REGULAR);
-  renderer.drawText(kGuideFontId, downX, textY, downText.c_str(), true, EpdFontFamily::REGULAR);
+  renderer.drawText(kGuideFontId, upX, textY, upText, true, EpdFontFamily::REGULAR);
+  renderer.drawText(kGuideFontId, downX, textY, downText, true, EpdFontFamily::REGULAR);
 
   renderer.setOrientation(origOrientation);
 }

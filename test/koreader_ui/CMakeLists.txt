@@ -16,7 +16,7 @@ add_executable(KOReaderPixels ${KOREADER_PIXELS} ${KOREADER_RENDER_SOURCES})
 target_include_directories(KOReaderPixels PRIVATE ${REPO_ROOT}/test/text_golden
   ${REPO_ROOT}/src ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
   $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
-target_compile_definitions(KOReaderPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
+target_compile_definitions(KOReaderPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(KOReaderPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(KOReaderPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(KOReaderPixels PRIVATE xp_ffi_host)

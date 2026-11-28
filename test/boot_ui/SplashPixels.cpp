@@ -6,6 +6,7 @@
 
 #include "BandComparison.h"
 #include "OwnerReference.h"
+#include "ScreenHeap.h"
 #include "SplashFaults.h"
 #include "Trace.h"
 #include "components/BootSplashPresentation.h"
@@ -119,6 +120,7 @@ int main() {
                owner.rejections == rejected + !accepted);
         assert(owner.publication.ready == accepted && bool(owner.gate.failed) == !accepted && !splashScratchLive);
         if (accepted) assert(display.pixels == expected);
+        if (f == SplashFault::Text) splashInjected += screenHeap::injected();
         assert(splashInjected == unsigned(f != SplashFault::None));
         assert(splashCompared == ((f == SplashFault::None || f == SplashFault::LastMismatch) ? 32 : 0));
         assert(splashMatched == splashCompared - unsigned(f == SplashFault::LastMismatch));
@@ -128,6 +130,16 @@ int main() {
         assert(xp_font_screen_begin(renderer.getFontMap().raw()) && xp_font_screen_end(renderer.getFontMap().raw()));
       };
       update(SplashFault::None);
+      if (!orientation && !inverted) {
+        const auto requests = screenHeap::preparationRequests();
+        std::printf("Prepared splash requests=%zu bytes=%zu\n", requests, screenHeap::heldBytes());
+        assert(requests > 0);
+        for (size_t i = 0; i < requests; ++i) {
+          screenHeap::failAfter(i);
+          update(SplashFault::Text);
+        }
+        screenHeap::failAfter(SIZE_MAX);
+      }
       recordOwnerReference("Boot", orientation, inverted, expected);
       for (auto f : {SplashFault::SceneBuild, SplashFault::Scratch, SplashFault::Fonts, SplashFault::Buffered,
                      SplashFault::Band, SplashFault::LastMismatch}) {

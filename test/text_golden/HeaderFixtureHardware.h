@@ -38,7 +38,8 @@ struct {
     ++samples;
     return true;
   }
-  bool hasTouch() const { return false; }
+  bool touch = false;
+  bool hasTouch() const { return touch; }
 } gpio;
 struct CrossPointSettings {
   enum class HIDE_BATTERY_PERCENTAGE { HIDE_ALWAYS, SHOW };
@@ -54,7 +55,8 @@ struct UITheme {
     static UITheme theme;
     return theme;
   }
-  const ThemeMetrics& getMetrics() const { return BaseMetrics::values; }
+  static inline const ThemeMetrics* metrics = &BaseMetrics::values;
+  const ThemeMetrics& getMetrics() const { return *metrics; }
 };
 const fui::ThemeTokens& refreshSharedUiThemeTokens(const fui::GfxRendererTarget&) {
   static const auto tokens = fui::themeTokensForLineHeight(20);

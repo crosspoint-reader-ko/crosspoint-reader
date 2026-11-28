@@ -1,5 +1,6 @@
-#include "KeyboardEntryActivity.h"
-
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+#endif
 #include <BidiUtils.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <HalGPIO.h>
@@ -10,6 +11,7 @@
 #include <cstring>
 
 #include "CrossPointSettings.h"
+#include "KeyboardEntryActivity.h"
 #include "KeyboardLayoutSet.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "components/UITheme.h"
@@ -125,7 +127,13 @@ void KeyboardEntryActivity::paintKey(const XpUiCommand& command, const XpUiKeybo
   target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
   target.setFont(fui::GfxRendererTarget::FONT_BODY, UI_12_FONT_ID);
   fui::InteractionBuffer<0> noHits;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  auto* output = PreparedScreenText::keyboardTarget(renderer, target, SMALL_FONT_ID, UI_12_FONT_ID);
+  if (!output) return;
+  fui::Frame<0> frame(*output, target.deviceContext(), {}, noHits);
+#else
   fui::Frame<0> frame(target, target.deviceContext(), {}, noHits);
+#endif
   fui::KeyboardProps props;
   props.layout = &keys;
   props.selectedIndex = command.paint ? 0 : -1;

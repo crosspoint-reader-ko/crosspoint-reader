@@ -7,7 +7,7 @@ use core::ffi::c_void;
 pub unsafe fn should_shape(mut text: *const u8) -> bool {
     let mut rtl = false;
     while *text != 0 {
-        rtl |= (0xd6..=0xdb).contains(&*text);
+        rtl |= crate::textm::native::bidi_workspace_byte(*text);
         text = text.add(1);
     }
     rtl

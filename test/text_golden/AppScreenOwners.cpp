@@ -3,6 +3,7 @@
 #include <FreeInkUIGfxRenderer.h>
 #include <FreeInkUIIcon.h>
 #include <I18nKeys.h>
+#include <PreparedGfxTarget.h>
 #include <builtinFonts/all.h>
 #include <fontIds.h>
 #include <xp_dialog.h>

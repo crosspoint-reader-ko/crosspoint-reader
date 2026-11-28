@@ -335,6 +335,14 @@ def audit(out, reference, mode):
         "GfxRenderer::getLineHeight(int) const": "Font %d not found",
         "GfxRenderer::getFontAscenderSize(int) const": "Font %d not found",
     }
+    for prefix, fmt in (
+        ("PreparedScreenText::next(", "Cannot allocate %zu label block bytes"),
+        ("PreparedUiLabel::allocateLines(", "Cannot allocate %zu label bytes"),
+        ("PreparedScreenText::keyboardTarget(", "Cannot allocate %zu keyboard text target bytes"),
+    ):
+        for name in frame:
+            if name.startswith(prefix) and logger in image.outgoing(name):
+                formats[name] = fmt
     for caller, fmt in formats.items():
         for addr in re.findall(r"# ([0-9a-f]{8}) <", image.blocks[caller]):
             try:
@@ -345,8 +353,11 @@ def audit(out, reference, mode):
         else:
             raise AssertionError((caller, fmt))
 
+    prepared_edges = set()
+    prepared_widgets = set()
+
     @cache
-    def best(n, clipped=False, fixed=False, ascii_only=False):
+    def best(n, clipped=False, fixed=False, ascii_only=False, sealed=False):
         paths = [([n], 0)]
         pixel = "GfxRenderer::drawPixel(int, int, bool) const"
         logger = "logPrintf(char const*, char const*, char const*, ...)"
@@ -354,6 +365,16 @@ def audit(out, reference, mode):
         ascii_only |= n.startswith("void freeink::ui::batteryIndicator")
 
         def possible(a, b):
+            if (a, b) in prepared_edges and not sealed:
+                return False
+            if sealed:
+                if a in prepared_widgets and b.startswith("freeink::ui::GfxRendererTarget::"):
+                    return False
+                if b.startswith("xp_ffi::font_sd::open") or b == "xp_native_sd_file_open":
+                    return False
+                if a.startswith("GfxRenderer::drawUiText(") and b.startswith("freeink::ui::GfxRendererTarget::text("):
+                    return False
+
             if clipped and (a, b) == (pixel, logger):
                 return False
             if fixed and b.startswith("GfxRenderer::wrappedText"):
@@ -393,15 +414,15 @@ def audit(out, reference, mode):
                     paths.append(([n, c], log_cost - frame[c]))
                     continue
                 visiting.add(c)
-                child, extra = best(c, clipped, fixed, ascii_only)
+                child, extra = best(c, clipped, fixed, ascii_only, sealed)
                 visiting.remove(c)
                 paths.append(([n, *child], extra))
         return max(paths, key=size)
 
     visiting = set()
 
-    def continuation(label, task, prefix, root, original=None):
-        chain, extra = best(root, label.startswith(("crash/", "legacy/crash")))
+    def continuation(label, task, prefix, root, original=None, sealed=False):
+        chain, extra = best(root, label.startswith(("crash/", "legacy/crash")), sealed=sealed)
         record(label, task, [*prefix, *chain], original, extra)
 
     def linked(*chain):
@@ -471,6 +492,8 @@ def audit(out, reference, mode):
         assert frame[NATIVE] == 0
         image.edge(NATIVE, ADAPTER)
     elif mode == "compare":
+        bind_prepared(image, indirect, prepared_edges, prepared_widgets)
+        best.cache_clear()
         capture(out, image, routes, names, record, continuation, linked, indirect, excluded)
     historical_headers(image, routes, names, linked, continuation, record, mode)
     if mode == "base":
@@ -645,6 +668,57 @@ def bind_header(im, sdk, linked, indirect, excluded):
         assert any("GfxRendererTarget::" + prefix + "(" in n for n in indirect[sdk])
 
 
+def bind_prepared(im, indirect, prepared_edges, widgets):
+    # Both vtables use DrawTarget's ABI. Resolve the prepared-only continuation
+    # separately from the original buffered call, which may still open an SD font.
+    table = "PreparedGfxTarget"
+    assert table in im.tables
+    text = im.one("PreparedGfxTarget::text(")
+    for name in im.blocks:
+        if name.startswith(("void freeink::ui::header<1u>", "void freeink::ui::keyboard<0u>",
+                            "freeink::ui::keyboard<0u>", "void freeink::ui::batteryIndicator<1u>",
+                            "freeink::ui::batteryIndicator<1u>", "void freeink::ui::button<0u>",
+                            "freeink::ui::drawText(")):
+            widgets.add(name)
+    for name in sorted(widgets):
+        lines = im.blocks[name].splitlines()
+        for i, line in enumerate(lines):
+            jump = re.search(r"\s(?:jalr|jr)\s+(\w+)$", line)
+            if not jump:
+                continue
+            reg = jump[1]
+            def load_before(reg, limit):
+                return next((m for row in reversed(lines[:limit])
+                             if (m := re.search(r"lw\s+" + reg + r",(-?\d+)\((\w+)\)", row))), None)
+            load = load_before(reg, i)
+            assert load, (name, line)
+            evidence = [load[0], line]
+            if load[2] == "sp":
+                # GCC spills a resolved fill/line slot across geometry calls.
+                spill = next((j for j in reversed(range(i)) if re.search(r"sw\s+\w+," + load[1] + r"\(sp\)", lines[j])), None)
+                assert spill is not None, (name, line, load[0])
+                reg = re.search(r"sw\s+(\w+),", lines[spill])[1]
+                load = load_before(reg, spill)
+                assert load and load[2] != "sp", (name, line, lines[spill])
+                evidence.extend([lines[spill], load[0]])
+            slot = int(load[1])
+            assert slot in (16,20,24,28,32,36,40,44,48), (name, line, load[0])
+            target, fact = im.slot(table, slot)
+            im.proof[name,target] = list(dict.fromkeys([*im.proof.get((name,target), []), *evidence, fact]))
+            if target.startswith("PreparedGfxTarget::"):
+                prepared_edges.add((name,target))
+            indirect[name].add(target)
+    assert any(text in indirect[n] for n in widgets)
+    width = im.one("(anonymous namespace)::Measurement::width(")
+    layout = im.one("PreparedUiLabel::layout(")
+    emitter = im.one("PreparedTextLines::emit(")
+    truncate = next(n for n in im.blocks if n.startswith("(anonymous namespace)::truncate(char*") and "::operator()" not in n)
+    for caller, register in ((emitter, "s6"), (truncate, "s3")):
+        im.indirect(caller, width, register, im.initializer(layout,width))
+        indirect[caller].add(width)
+    im.edge(width, im.one("GfxRenderer::getTextWidth("))
+
+
 def capture(out, im, routes, names, record, continuation, linked, indirect, excluded):
     one = im.one
     chrome = one(P + "paintChrome(")
@@ -709,6 +783,8 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     def qualify_chrome(label, prefix, task="render"):
         for n in sorted({header, prepared, *themes, *indirect[chrome]}):
             continuation(label + "/" + n, task, prefix + [chrome], n)
+            if n == header or n in themes:
+                continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
 
     constructor = one(P + "SimpleScreenPresentation(")
     destructor = one(P + "~SimpleScreenPresentation(")
@@ -808,7 +884,15 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             converted = prefix + renderer[:-1] + raster
             qualify_chrome(owner_key, converted + [RESOURCE, "xp_native_simple_chrome"], task)
             continuation(owner_key + "/source-entry", task, converted + [RESOURCE], paint_callback)
+            if "keyboard::NativeHost" in owner:
+                key = one("KeyboardEntryActivity::paintKey(")
+                linked("xp_keyboard_draw_key", key)
+                continuation(owner_key + "/sealed-key", task,
+                             converted + [RESOURCE, paint_callback, "xp_keyboard_draw_key", key],
+                             one("void freeink::ui::keyboard<0u>"), sealed=True)
             for path, root in source_roots:
+                continuation(owner_key + "/sealed/" + root, task, converted + [RESOURCE, paint_callback] + path, root,
+                             sealed=True)
                 continuation(owner_key + "/forward/" + root, task, converted + [RESOURCE, paint_callback] + path, root)
             continuation(owner_key + "/validate", task, prefix + renderer[:-1] + valid_path + [VALID], valid_callback)
             for n in ("xp_native_simple_screen", "xp_native_simple_release", "xp_native_simple_next_band"):
@@ -818,7 +902,10 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         ("xp_native_simple_next_band", next_band),
         ("xp_native_simple_release", P + "endComparison()"),
         ("xp_native_simple_screen", one(P + "prepareHeader(")),
-        (next_band, P + "prepareBands()"),
+        ("xp_native_simple_next_band", P + "beginComparison()"),
+        (P + "beginComparison()", P + "prepareBands()"),
+        (next_band, "PreparedScreenText::finishPass()"),
+        (next_band, "PreparedScreenText::beginBand()"),
         (P + "prepareBands()", "xp_font_screen_seal"),
         (buf, DRAW),
         (strip, DRAW),
@@ -884,6 +971,8 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     else:
         sites = im.lines(buf, r"\sjalr?\s+.*<" + re.escape(DRAW) + ">$")
         assert len(sites) == 2, sites
+        im.edge(buf, P + "beginComparison()")
+        im.edge(buf, next_band)
         band_wrapper = [buf]
     for mode, wrapper in (("buffered", [buf]), ("band", band_wrapper)):
         route = prefix + settings_step + wrapper + cpp_render[:-1] + raster

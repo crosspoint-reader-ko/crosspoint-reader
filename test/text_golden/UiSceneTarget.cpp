@@ -19,6 +19,107 @@
 extern "C" uint8_t xp_app_test_message_commands(XpUiRect screen, int32_t font, uint8_t style, uint16_t text_len,
                                                 int32_t width, int32_t height, XpUiCommand* out);
 extern "C" uint8_t xp_app_test_scene_paint(const XpUiScene*, const XpUiPaint*);
+#include <FreeInkUIGfxRenderer.h>
+#include <PreparedTextLines.h>
+#include <PreparedUiLabel.h>
+
+namespace fui = freeink::ui;
+
+static void checkNativeLines(GfxRenderer& renderer) {
+  const auto measure = [](void* context, const char* text) {
+    return static_cast<GfxRenderer*>(context)->getTextWidth(UI_10_FONT_ID, text);
+  };
+  for (const char* text : {"", " ", "   leading  trailing  ", "a  split  filenameeeee ", "a\nb", "Название книги",
+                           "漢字한국어", "אבגד  English", "أبجد هوز"}) {
+    for (int width : {0, 1, 9, 23, 67, 203}) {
+      for (int lines : {1, 2, 3, 19}) {
+        for (bool wrap : {false, true}) {
+          const auto expected = wrap ? renderer.wrappedText(UI_10_FONT_ID, text, width, lines)
+                                     : std::vector<std::string>{renderer.truncatedText(UI_10_FONT_ID, text, width)};
+          const size_t capacity = PreparedTextLines::capacity(strlen(text), lines);
+          std::vector<char> storage(capacity, char(0xaa));
+          size_t count = 0;
+          assert(
+              PreparedTextLines::emit(text, width, lines, wrap, measure, &renderer, storage.data(), capacity, count));
+          assert(count == expected.size());
+          const char* next = storage.data();
+          for (const auto& entry : expected) {
+            assert(entry == next);
+            next += entry.size() + 1;
+          }
+        }
+      }
+    }
+  }
+  const auto columns = [](void*, const char* text) {
+    int count = 0;
+    for (; *text; ++text) count += (static_cast<uint8_t>(*text) & 0xc0) != 0x80;
+    return count;
+  };
+  char exact[10];
+  size_t count;
+  assert(PreparedTextLines::emit("ABCDE", 3, 1, false, columns, nullptr, exact, sizeof(exact), count));
+  assert(count == 1 && std::strcmp(exact, "A…") == 0);
+  assert(!PreparedTextLines::emit("ABCDE", 3, 1, false, columns, nullptr, exact, 2, count) && count == 0);
+}
+
+void testPreparedLabels(GfxRenderer& renderer, HalDisplay& display) {
+  const auto original = display.pixels;
+  const auto orientation = renderer.getOrientation();
+  const auto polarity = display.inverted;
+  const auto clip = renderer.getClipRect();
+  for (int direction = 0; direction != 4; ++direction) {
+    renderer.setOrientation(static_cast<GfxRenderer::Orientation>(direction));
+    renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
+    for (bool inverted : {false, true}) {
+      display.inverted = inverted;
+      for (const char* text : {"", "7", "ABCDE", "  two  words  ", "a\nnew line", "Название книги", "한국어",
+                               "أبجد هوز", "עברית English"}) {
+        for (uint8_t lines : {0, 1, 3}) {
+          for (bool rotated : {false, true}) {
+            if (rotated && lines == 0) continue;
+            for (uint8_t align : {0, 1, 2}) {
+              XpUiCommand c{};
+              c.font = UI_10_FONT_ID;
+              c.paint = inverted;
+              c.style = lines & 1;
+              c.align = align;
+              c.rect = {15, 35, 28, 44};
+              c.max_lines = lines;
+              display.pixels.fill(0x99);
+              if (rotated) {
+                fui::GfxRendererTarget target(renderer);
+                target.setFont(0, c.font);
+                fui::TextStyle style;
+                style.align = static_cast<fui::TextAlign>(align);
+                style.rotation = fui::Rotation::CW90;
+                style.color = inverted ? fui::Color::White : fui::Color::Black;
+                style.maxLines = lines;
+                style.bold = c.style;
+                target.text({c.rect.x, c.rect.y, c.rect.w, c.rect.h}, text, style);
+              } else {
+                renderer.drawUiText(c,
+                                    {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
+                                     static_cast<int16_t>(renderer.getScreenHeight())},
+                                    text);
+              }
+              const auto expected = display.pixels;
+              PreparedUiLabel run;
+              assert(run.prepare(renderer, c, text, rotated));
+              display.pixels.fill(0x99);
+              run.draw(renderer);
+              assert(display.pixels == expected);
+            }
+          }
+        }
+      }
+    }
+  }
+  renderer.setOrientation(orientation);
+  renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
+  display.inverted = polarity;
+  display.pixels = original;
+}
 void testCrashBands(GfxRenderer&, HalDisplay&);
 void setOwnerTestRenderer(GfxRenderer&);
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
@@ -80,6 +181,8 @@ int main(int argc, char** argv) {
     const char* probe = strstr(argv[1], "Arabic") ? "أبجد" : "אבגד";
     assert(renderer.resolveTextFontId(UI_10_FONT_ID, probe, EpdFontFamily::REGULAR) == fallback);
   }
+  checkNativeLines(renderer);
+  testPreparedLabels(renderer, display);
   struct Owner {
     GfxRenderer* renderer;
     const char* text;

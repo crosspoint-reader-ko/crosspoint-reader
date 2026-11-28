@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
-enum class SplashFault { None, SceneBuild, Buffered, Scratch, Fonts, Band, LastMismatch };
+enum class SplashFault { None, Text, SceneBuild, Buffered, Scratch, Fonts, Band, LastMismatch };
 inline SplashFault splashFault;
 inline unsigned splashInjected, splashCompared, splashMatched;
 inline bool splashScratchLive;

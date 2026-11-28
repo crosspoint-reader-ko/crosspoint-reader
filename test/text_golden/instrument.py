@@ -9,6 +9,9 @@ source = source.replace('#include "../Memory/Memory.h"', '#include <Memory.h>')
 # The host-only Rust observer records placements before rasterization.
 source = '#ifndef XP_FFI_HOST_FAULT_INJECTION\n#define XP_FFI_HOST_FAULT_INJECTION\n#endif\n' + source
 source = source.replace('#include "GfxRenderer.h"', '#include "GfxRenderer.h"\n#include "Trace.h"')
+anchor = '  return xp_native_width(&provider,'
+assert source.count(anchor) == 1
+source = '#include "ScreenHeap.h"\n' + source.replace(anchor, '#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE\n  screenHeap::measuredWidth(text);\n#endif\n' + anchor)
 source = source.replace('  xp_native_draw_pixels(\n', '  xp_native_draw_pixels_traced(\n')
 anchor = '\n      &paint, &xp_font_glyph_miss);'
 if source.count(anchor) != 1:
@@ -49,3 +52,14 @@ source = source.replace(anchor, anchor + """
 #endif
 """)
 (out / "RustUiRenderer.cpp").write_text('#ifdef BOOT_OWNER_PIXELS\n#include "SplashFaults.h"\n#endif\n' + source)
+
+source = (root / "lib/GfxRenderer/PreparedScreenText.cpp").read_text()
+for before, after in (
+    ("phase = Phase::Preparing;", "phase = Phase::Preparing; screenHeap::beginPreparation();"),
+    ("  phase = Phase::Replaying;", "  phase = Phase::Replaying; screenHeap::beginBand();"),
+    ("finishPass() {", "finishPass() { screenHeap::endBand(); screenHeap::endPreparation();"),
+    ("  renderer.preparedText = previous;", "  screenHeap::endBand(); screenHeap::endPreparation(); renderer.preparedText = previous;"),
+):
+    assert source.count(before) == 1
+    source = source.replace(before, after)
+(out / "PreparedScreenText.cpp").write_text('#include "ScreenHeap.h"\n' + source)

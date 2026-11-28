@@ -15,7 +15,7 @@ list(TRANSFORM UPDATES_RENDER_SOURCES PREPEND "${REPO_ROOT}/test/text_golden/" R
 foreach(target IN ITEMS UpdatesTarget FontRowsTarget)
   add_executable(${target} ${target}.cpp ${UPDATES_RENDER_SOURCES})
   target_include_directories(${target} PRIVATE ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
-  target_compile_definitions(${target} PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>)
+  target_compile_definitions(${target} PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
   target_compile_options(${target} PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
   target_link_options(${target} PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
   target_link_libraries(${target} PRIVATE xp_ffi_host)

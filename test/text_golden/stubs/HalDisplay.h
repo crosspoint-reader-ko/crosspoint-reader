@@ -30,10 +30,18 @@ class HalDisplay {
   };
   std::array<uint8_t, BUFFER_SIZE> pixels{};
   uint8_t* getFrameBuffer() { return pixels.data(); }
+#ifdef TEST_THEME_PROFILES
+  uint16_t profileWidth = DISPLAY_WIDTH, profileHeight = DISPLAY_HEIGHT;
+  uint16_t getDisplayWidth() const { return profileWidth; }
+  uint16_t getDisplayHeight() const { return profileHeight; }
+  uint16_t getDisplayWidthBytes() const { return (profileWidth + 7) / 8; }
+  uint32_t getBufferSize() const { return getDisplayWidthBytes() * profileHeight; }
+#else
   uint16_t getDisplayWidth() const { return DISPLAY_WIDTH; }
   uint16_t getDisplayHeight() const { return DISPLAY_HEIGHT; }
   uint16_t getDisplayWidthBytes() const { return DISPLAY_WIDTH_BYTES; }
   uint32_t getBufferSize() const { return BUFFER_SIZE; }
+#endif
   void clearScreen(uint8_t value) { pixels.fill(value); }
   uint8_t* lendFrameBufferStorage(uint32_t* size) {
     *size = BUFFER_SIZE;

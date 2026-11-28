@@ -26,7 +26,8 @@ void* xp_native_simple_screen(XpSimpleScreen screen, const char* keyboardTitle, 
 void xp_native_simple_chrome(void* context, const XpUiCommand* command, XpUiRect clip);
 void xp_native_simple_release(void* context);
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
-uint8_t xp_native_simple_next_band(void* context);
+// First bind scratch to collect text. Subsequent calls bind physical bands after a complete preparation.
+uint8_t xp_native_simple_next_band(void* context, bool prepareText);
 #endif
 
 #ifdef __cplusplus

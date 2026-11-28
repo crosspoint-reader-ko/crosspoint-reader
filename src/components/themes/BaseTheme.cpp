@@ -1,5 +1,6 @@
-#include "BaseTheme.h"
-
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+#endif
 #include <BoardConfig.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <string>
 
+#include "BaseTheme.h"
 #include "I18n.h"
 #include "RecentBooksStore.h"
 #include "clippings/SelectionGeometry.h"
@@ -217,6 +219,9 @@ void BaseTheme::drawHintLabel(const GfxRenderer& renderer, const int fontId, con
   constexpr int textPadding = 4;  // keeps a wrapped label off the button's border
   const int maxTextWidth = boxWidth - (textPadding * 2);
 
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (PreparedScreenText::native(renderer, fontId, label, maxTextWidth, {x, boxTop, boxWidth - 1, boxHeight})) return;
+#endif
   const int textHeight = renderer.getTextHeight(fontId);
   const int textWidth = renderer.getTextWidth(fontId, label);
   if (textWidth <= maxTextWidth) {
@@ -518,6 +523,11 @@ void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char
   }
 
   if (labelWidth > 0) {
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+    if (PreparedScreenText::native(renderer, UI_12_FONT_ID, label, labelWidth,
+                                   {rect.x + BaseMetrics::values.contentSidePadding, rect.y, 0, 0}))
+      return;
+#endif
     auto truncatedLabel = renderer.truncatedText(UI_12_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
     renderer.drawText(UI_12_FONT_ID, rect.x + BaseMetrics::values.contentSidePadding, rect.y, truncatedLabel.c_str(),
                       true, EpdFontFamily::REGULAR);
@@ -749,8 +759,13 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
     leftClusterWidth += bookmarkStatusIconWidth + bookmarkGap;
   }
 
-  // Draw Title
-  if (!title.empty()) {
+  const char* titleText = title.c_str();
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if constexpr (std::is_same_v<Source, PreviewStatus>) {
+    if (PreparedScreenText::preparingOrReplaying(renderer)) titleText = source.frame.title;
+  }
+#endif
+  if (*titleText) {
     textY -= textYOffset;
     // Centered chapter title text
     // Page width minus existing content with 30px padding on each side
@@ -765,13 +780,25 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
     int titleMarginLeftAdjusted = std::max(titleMarginLeft, titleMarginRight);
     int availableTitleSpace = rendererableScreenWidth - 2 * titleMarginLeftAdjusted;
 
-    int titleWidth;
-    titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+    if constexpr (std::is_same_v<Source, PreviewStatus>) {
+      if (PreparedScreenText::replayNext(renderer)) return;
+    }
+#endif
+    int titleWidth = renderer.getTextWidth(SMALL_FONT_ID, titleText);
     if (titleWidth > availableTitleSpace) {
       // Not enough space to center on the screen, center it within the remaining space instead
       availableTitleSpace = rendererableScreenWidth - titleMarginLeft - titleMarginRight;
       titleMarginLeftAdjusted = titleMarginLeft;
     }
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+    if constexpr (std::is_same_v<Source, PreviewStatus>) {
+      if (PreparedScreenText::native(
+              renderer, SMALL_FONT_ID, titleText, availableTitleSpace,
+              {titleMarginLeftAdjusted + metrics.horizontalMargin + orientedMarginLeft, textY, availableTitleSpace, 0}))
+        return;
+    }
+#endif
     if (titleWidth > availableTitleSpace) {
       title = renderer.truncatedText(SMALL_FONT_ID, title.c_str(), availableTitleSpace);
       titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
@@ -802,7 +829,11 @@ void PreparedStatusPreview::paint(GfxRenderer& renderer) {
     else if (SETTINGS.statusBarTitle == CrossPointSettings::STATUS_BAR_TITLE::CHAPTER_TITLE)
       title = tr(STR_EXAMPLE_CHAPTER);
   }
-  paintStatus(PreviewStatus{*this}, renderer, 75, 8, 32, title, hintsHeight, 0, false, false, false);
+  const char* bufferedTitle = title;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (PreparedScreenText::preparingOrReplaying(renderer)) bufferedTitle = "";
+#endif
+  paintStatus(PreviewStatus{*this}, renderer, 75, 8, 32, bufferedTitle, hintsHeight, 0, false, false, false);
   if (!captured) {
     captionY = renderer.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() - hintsHeight - 40;
     caption = tr(STR_PREVIEW);
@@ -813,6 +844,11 @@ void PreparedStatusPreview::paint(GfxRenderer& renderer) {
 
 void BaseTheme::drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) {
   const auto& metrics = UITheme::getInstance().getMetrics();
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  if (PreparedScreenText::native(renderer, SMALL_FONT_ID, label, rect.width - metrics.contentSidePadding * 2,
+                                 {0, rect.y, renderer.getScreenWidth(), 0}))
+    return;
+#endif
   auto truncatedLabel =
       renderer.truncatedText(SMALL_FONT_ID, label, rect.width - metrics.contentSidePadding * 2, EpdFontFamily::REGULAR);
   renderer.drawCenteredText(SMALL_FONT_ID, rect.y, truncatedLabel.c_str());

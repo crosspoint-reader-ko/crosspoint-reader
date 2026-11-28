@@ -34,7 +34,7 @@ extern "C" {
     ) -> *mut c_void;
     fn xp_native_simple_chrome(context: *mut c_void, command: *const Command, clip: Rect);
     fn xp_native_simple_release(context: *mut c_void);
-    fn xp_native_simple_next_band(context: *mut c_void) -> u8;
+    fn xp_native_simple_next_band(context: *mut c_void, prepare_text: bool) -> u8;
 }
 
 struct Loan(NonNull<c_void>);
@@ -95,8 +95,11 @@ pub(super) unsafe fn try_paint(
         resource: Some(resource),
     };
     let result = unsafe { frame.chrome.render(scene, &bindings) };
-    if result != 0 {
-        while unsafe { xp_native_simple_next_band(loan.0.as_ptr()) } != 0 {
+    if result != 0
+        && unsafe { xp_native_simple_next_band(loan.0.as_ptr(), true) } != 0
+        && unsafe { frame.chrome.render(scene, &bindings) } != 0
+    {
+        while unsafe { xp_native_simple_next_band(loan.0.as_ptr(), false) } != 0 {
             if unsafe { frame.chrome.render(scene, &bindings) } == 0 {
                 break;
             }

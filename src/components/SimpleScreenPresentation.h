@@ -10,6 +10,10 @@
 #include "SimpleScreenFonts.h"
 #endif
 
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+#endif
+
 struct PreparedStatusPreview;
 
 class SimpleScreenPresentation {
@@ -42,6 +46,7 @@ class SimpleScreenPresentation {
   bool portraitFooterClip = false;
   bool chromeClip = false;
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  PreparedScreenText text{renderer};
   std::unique_ptr<uint8_t[]> comparisonBand;
   uint8_t* reference = nullptr;
   int previousRow = 0;
@@ -63,6 +68,7 @@ class SimpleScreenPresentation {
   void useSceneChromeClip() { chromeClip = true; }
   void setPortraitFooterClip() { portraitFooterClip = true; }
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  bool beginComparison();
   bool nextComparisonBand();
   void endComparison();
 #endif

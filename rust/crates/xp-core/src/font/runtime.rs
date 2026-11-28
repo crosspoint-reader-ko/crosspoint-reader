@@ -177,6 +177,7 @@ enum ScanMode {
     Scanning,
     CollectingScreen,
     ResidentScreen,
+    DeclinedScreen,
 }
 #[repr(C)]
 struct Scan {
@@ -341,11 +342,18 @@ impl FontCacheOwner {
         unsafe { (*self.scan.get()).mode == ScanMode::CollectingScreen }
     }
 
+    pub fn decline_screen(&self) {
+        let scan = unsafe { &mut *self.scan.get() };
+        if scan.mode == ScanMode::CollectingScreen {
+            scan.mode = ScanMode::DeclinedScreen;
+        }
+    }
+
     pub fn end_screen(&self) {
         let scan = unsafe { &mut *self.scan.get() };
         if matches!(
             scan.mode,
-            ScanMode::CollectingScreen | ScanMode::ResidentScreen
+            ScanMode::CollectingScreen | ScanMode::ResidentScreen | ScanMode::DeclinedScreen
         ) {
             scan.mode = ScanMode::None;
         }

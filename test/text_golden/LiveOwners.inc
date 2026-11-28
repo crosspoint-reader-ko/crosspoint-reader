@@ -5,6 +5,7 @@ enum class Fault {
   Presentation,
   Header,
   Preview,
+  Text,
   Scratch,
   Fonts,
   Buffered,
@@ -289,6 +290,7 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
     const bool declined = attempt == Fault::Presentation || attempt == Fault::Header || attempt == Fault::Preview ||
                           attempt == Fault::FallbackRejected;
     require(fallback == unsigned(!native && declined), "Rust fallback count");
+    if (attempt == Fault::Text) injected += screenHeap::injected();
     require(injected == unsigned(attempt != Fault::None) + unsigned(attempt == Fault::FallbackRejected),
             "injection reached");
     require(comparisons == ((attempt == Fault::None || attempt == Fault::LastMismatch)
@@ -298,7 +300,7 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
     require(equalBands == comparisons - unsigned(attempt == Fault::LastMismatch || attempt == Fault::FirstMismatch),
             "matched band count");
     require(completed == unsigned(attempt == Fault::None), "completed comparison log");
-    require(errors == unsigned(attempt == Fault::Scratch || attempt == Fault::Fonts || attempt == Fault::Band ||
+    require(errors == unsigned(attempt == Fault::Text || attempt == Fault::Scratch || attempt == Fault::Fonts || attempt == Fault::Band ||
                                attempt == Fault::FirstMismatch || attempt == Fault::LastMismatch),
             "comparison rejection log");
     if (accepted) require(panel.pixels == expected, "legacy frame bytes");
@@ -307,6 +309,15 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
   update(Fault::None);
   // Inject once per family. Repeat its normal update after every isolated failure.
   if (renderer.getOrientation() == GfxRenderer::Portrait && !panel.inverted) {
+    const size_t requests = screenHeap::preparationRequests();
+    require(requests > 0, "text prepared");
+    std::printf("Prepared screen=%u settings=%d crash=%d title=%s requests=%zu bytes=%zu\n",
+                screen, kind, crash, title ? title : "", requests, screenHeap::heldBytes());
+    for (size_t i = 0; i < requests; ++i) {
+      screenHeap::failAfter(i);
+      update(Fault::Text);
+    }
+    screenHeap::failAfter(SIZE_MAX);
     for (auto attempt :
          {Fault::Presentation, Fault::Header, Fault::Preview, Fault::Scratch, Fault::Fonts, Fault::Buffered,
           Fault::FallbackRejected, Fault::Band, Fault::FirstMismatch, Fault::LastMismatch}) {

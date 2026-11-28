@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <PreparedScreenText.h>
 #include <xp_ui_settings.h>
 
 #include <algorithm>

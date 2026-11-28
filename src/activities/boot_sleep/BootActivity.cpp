@@ -4,6 +4,8 @@
 
 #include "components/BootSplashPresentation.h"
 #if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+#include <PreparedScreenText.h>
+
 #include "components/SimpleScreenFonts.h"
 #endif
 
@@ -23,6 +25,7 @@ void BootActivity::paintSplash() {
   BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, tr(STR_CROSSPOINT), tr(STR_BOOTING));
   XpUiScene scene{};
   {
+    PreparedScreenText text(renderer);
     SimpleScreenFonts fonts(renderer);
     const auto resources = splash.resources();
     if (!splash.prepare(scene) || !renderer.drawUiScene(scene, &resources)) {
@@ -30,7 +33,7 @@ void BootActivity::paintSplash() {
       LOG_ERR("RUI", "Cannot build boot/image scene");
       return;
     }
-    if (!fonts.prepareBands() || !renderer.compareUiBands(scene, &resources))
+    if (!fonts.prepareBands() || !renderer.compareUiBands(scene, &resources, text))
       LOG_ERR("FBF", "Boot splash comparison failed");
   }
   finishPaintedScene(scene, true);

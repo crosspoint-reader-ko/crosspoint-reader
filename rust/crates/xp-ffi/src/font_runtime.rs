@@ -164,6 +164,12 @@ pub(crate) mod screen {
         let cache = &*(*owner).cache.get();
         if cache.collecting_screen() {
             let data = Owner::data(owner, font, style);
+            // A clipped label can measure a vector fallback but draw only a bitmap prefix.
+            #[cfg(any(feature = "vector-fonts", feature = "app-test"))]
+            if !data.is_null() && (*data).vector_bitmap_handler.is_some() {
+                cache.decline_screen();
+                return false;
+            }
             if !data.is_null()
                 && !(*data).glyph_miss_ctx.is_null()
                 && (*data).vector_bitmap_handler.is_none()
