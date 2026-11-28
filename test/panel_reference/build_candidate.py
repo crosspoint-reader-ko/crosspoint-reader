@@ -17,10 +17,12 @@ def clean_commit(repo):
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
 
 
-def build(repo, out, addr2line):
+def build(repo, out, addr2line, *, extra_flags=()):
     source = clean_commit(repo)
     header = out / "banner.h"
     flags = f"-include {shlex.quote(str(header))} -Wl,--defsym=__fbf_source_{source}=0"
+    if extra_flags:
+        flags += " " + shlex.join(extra_flags)
     build_dir = out / "build"
     env = {**os.environ, "PLATFORMIO_BUILD_DIR": str(build_dir), "PLATFORMIO_BUILD_FLAGS": flags}
     config = subprocess.check_output(["pio", "project", "config", "--json-output"], cwd=repo, env=env, text=True)
