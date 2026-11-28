@@ -51,3 +51,15 @@ of the diagnostic disassembly and checks that the audit rejects each omission.
 The unit gate applies the 800 B margin to growing paths. It lists unchanged or
 smaller over-ceiling paths separately under `inherited_excess`. The older
 integrated gate still runs independently.
+
+For an ELF with the Settings section row guard, run
+`python3 test/stack_routes/test_settings_rows.py --audit "$OUT/release"`
+and repeat with `"$OUT/compare"`. The test removes routes and instructions
+from an in-memory copy of each linked audit. In `simple-screen-stack.json`,
+`settings-rows/rebuild/` covers descriptor reserve and growth, string-vector
+assignment, and allocator failure. The string fill and copy bounds include
+allocation even for a nonempty source string. The section currently assigns an
+empty string. The `loop` and `render` row-guard routes include the deepest
+returning scheduler continuation, the fatal assertion bound, and release.
+The report retains the input prefixes, release instructions, call-site
+evidence, fixed frames, and task margins for each ELF.

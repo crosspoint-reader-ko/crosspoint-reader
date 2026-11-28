@@ -24,6 +24,7 @@
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/UITheme.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "library/LibraryListActivity.h"
@@ -303,6 +304,7 @@ void ActivityManager::renderTaskLoop() {
   registerLogRenderTask();
   while (true) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    while (UITheme::getInstance().themeChangePending()) vTaskDelay(1);
     {
       RenderLock lock;
       HalPowerManager::Lock powerLock;

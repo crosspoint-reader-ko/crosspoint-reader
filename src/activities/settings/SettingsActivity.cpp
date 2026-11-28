@@ -30,7 +30,6 @@
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
-#include "SettingsRowsLock.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
@@ -122,7 +121,7 @@ void SettingsActivity::rebuildSettings() {
     return sectionFor(setting) == section && showOnDevice(setting);
   });
   RenderLock paint(RenderLock::Mode::Try);
-  SettingsRowsLock rows(SettingsRowsLock::Owner::Input);
+  SettingsRowsLock rows(rowsState, SettingsRowsLock::Owner::Input);
   settings.clear();
   settings.reserve(count + EXTRA_ROWS_PER_SECTION);
 
@@ -209,14 +208,8 @@ void SettingsActivity::activateIndex(const int index) {
 }
 
 void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::* valuePtr) {
-  // Theme changes take effect immediately, on this screen — reload the theme
-  // and re-derive the app's tokens so the very next repaint is in the new look.
-  if (valuePtr != &CrossPointSettings::uiTheme) {
-    return;
-  }
-  UITheme::getInstance().reload();
-  // Re-derive the shared tokens for the new look; the gate stays closed until
-  // the repaint that rebuilds the interaction table in the new layout.
+  if (valuePtr != &CrossPointSettings::uiTheme) return;
+  UITheme::getInstance().changeTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme));
   resetUi();
 }
 
@@ -521,7 +514,7 @@ MappedInputManager::Labels SettingsActivity::footerLabels() const {
 }
 
 bool SettingsActivity::buildRustScene(XpUiScene& scene) {
-  SettingsRowsLock rows(SettingsRowsLock::Owner::Render);
+  SettingsRowsLock rows(rowsState, SettingsRowsLock::Owner::Render);
   if (rowsNeedRebuild) {
     rebuildRowItems();
     rowsNeedRebuild = false;

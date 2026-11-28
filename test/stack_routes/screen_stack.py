@@ -11,6 +11,7 @@ import re
 import struct
 
 from widget_selectors import prove as prove_widget_selectors
+import settings_rows
 
 BASE = "fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4"
 SIMPLE = "xp_ffi::app::scene::simple::try_paint"
@@ -519,7 +520,10 @@ def audit(out, reference, mode):
         target_bindings = bind_prepared(image, indirect, widget_targets, replay_skips)
         best.cache_clear()
         capture(out, image, routes, names, record, continuation, linked, indirect, excluded)
-    section_build = "SettingsActivity::buildRustScene(XpUiScene&)"
+    row_guard = {}
+    section_build = settings_rows.SCENE
+    if any(n.startswith("SettingsRowsLock::") for n in frame):
+        assert section_build in frame, ("missing guarded Settings scene", section_build)
     if section_build in frame:
         build = "SettingsUiActivity::buildRustScene(XpUiScene&)"
         section = "SettingsActivity::render(RenderLock&&)"
@@ -527,6 +531,7 @@ def audit(out, reference, mode):
         assert image.virtual(caller, 80, "SettingsActivity") == section_build
         image.edge(section, NATIVE)
         image.edge(section_build, build)
+        render_prefixes = set()
         for label, route in routes.items():
             chain = names(route)
             if label.startswith("native-settingsui-") and build in chain:
@@ -535,7 +540,11 @@ def audit(out, reference, mode):
                 prefix += [section, NATIVE]
                 if mode == "release":
                     prefix.append(image.edge(NATIVE, ADAPTER))
+                render_prefixes.add(tuple(prefix + [section_build]))
                 record("settings-section/" + label, "render", prefix + [section_build] + chain[chain.index(build):], label)
+        render_prefix, = render_prefixes
+        row_guard = settings_rows.qualify(image, physical, routes, linked, list(render_prefix), record, peak)
+        settings_rows.check_coverage(result)
     historical_headers(image, routes, names, linked, continuation, record, mode)
     if mode == "base":
         for label, row in routes.items():
@@ -570,6 +579,7 @@ def audit(out, reference, mode):
         mode=mode,
         task_logger_bytes=log_cost,
         widget_bindings=target_bindings,
+        settings_row_guard=row_guard,
         maxima={task: max((r["total"], k) for k, r in result.items() if r["task"] == task) for task in LIMITS},
         minimum_growing_margin=min(r["margin"] for r in result.values() if r["total"] > r["base"]),
         inherited_excess=inherited_excess,

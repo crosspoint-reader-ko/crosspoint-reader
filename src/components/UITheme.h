@@ -2,6 +2,7 @@
 
 #include <EpdFontFamily.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -42,6 +43,8 @@ class UITheme {
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
   void reload();
+  void changeTheme(CrossPointSettings::UI_THEME type);
+  bool themeChangePending() const { return changingTheme.load(); }
   void setTheme(CrossPointSettings::UI_THEME type);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);
   static UIIcon getFileIcon(const std::string& filename);
@@ -55,6 +58,7 @@ class UITheme {
   mutable ThemeMetrics adjustedMetrics;
   mutable bool metricsValid = false;
   mutable bool metricsForTouch = false;
+  std::atomic<bool> changingTheme{false};
 };
 
 // Helper macro to access current theme

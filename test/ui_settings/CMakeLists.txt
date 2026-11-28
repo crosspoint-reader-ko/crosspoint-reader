@@ -1,4 +1,5 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME ui_settings_theme_replacement COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_theme_replacement.py)
 add_test(NAME ui_settings_cpp_goldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 
 add_executable(settings_policy_replay PolicyReplay.cpp
@@ -37,6 +38,9 @@ add_test(NAME ui_settings_protocol COMMAND ${Python3_EXECUTABLE}
 
 add_test(NAME ui_settings_arena_recovery COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_recovery.py ${XP_FFI_HOST_ARCHIVE})
+add_test(NAME ui_settings_section_recovery COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/ui_runtime/gate_adoption.py ${XP_FFI_HOST_ARCHIVE} section)
+set_tests_properties(ui_settings_section_recovery PROPERTIES TIMEOUT 30)
 add_test(NAME ui_settings_subtitles COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_subtitles.py)
 
 add_test(NAME ui_settings_root_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_root_oracle.py)

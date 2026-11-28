@@ -1,32 +1,33 @@
 #pragma once
 
 #include <freertos/FreeRTOS.h>
-#include <freertos/event_groups.h>
+#include <freertos/task.h>
 
 #include <atomic>
 #include <cstdint>
 
-// Only the input task rebuilds section rows and only the render task paints them.
+// Peterson's lock for the one input task and one render task.
 class SettingsRowsLock {
  public:
-  enum class Owner : uint32_t { Input = 1, Render = 2 };
+  enum class Owner : uint8_t { Input, Render };
+  struct State {
+    std::atomic<bool> interested[2]{{false}, {false}};
+    std::atomic<uint8_t> turn{0};
+  };
 
-  explicit SettingsRowsLock(Owner owner) : ownBit(static_cast<uint32_t>(owner)) {
-    if (claims.fetch_or(ownBit) != 0) {
-      xEventGroupWaitBits(handoff, ownBit, pdTRUE, pdTRUE, portMAX_DELAY);
+  SettingsRowsLock(State& state, Owner owner) : state(state), own(static_cast<uint8_t>(owner)) {
+    const uint8_t other = 1 - own;
+    state.interested[own].store(true);
+    state.turn.store(other);
+    while (state.interested[other].load() && state.turn.load() == other) {
+      vTaskDelay(1);
     }
   }
-  ~SettingsRowsLock() {
-    const auto other = claims.fetch_and(~ownBit) & ~ownBit;
-    // The waiting task still has its claim. A second draw must queue behind it.
-    if (other) xEventGroupSetBits(handoff, other);
-  }
+  ~SettingsRowsLock() { state.interested[own].store(false); }
   SettingsRowsLock(const SettingsRowsLock&) = delete;
   SettingsRowsLock& operator=(const SettingsRowsLock&) = delete;
 
  private:
-  static inline StaticEventGroup_t storage{};
-  static inline const EventGroupHandle_t handoff = xEventGroupCreateStatic(&storage);
-  static inline std::atomic<uint32_t> claims{0};
-  const uint32_t ownBit;
+  State& state;
+  const uint8_t own;
 };

@@ -12,6 +12,7 @@
 
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
+#include "activities/RenderLock.h"
 #include "components/themes/BaseTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
@@ -27,6 +28,14 @@ UITheme::UITheme() {
 void UITheme::reload() {
   auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
   setTheme(themeType);
+}
+
+void UITheme::changeTheme(CrossPointSettings::UI_THEME type) {
+  // Yield subsequent frames to input while the current frame finishes using its theme.
+  changingTheme.store(true);
+  RenderLock lock;
+  setTheme(type);
+  changingTheme.store(false);
 }
 
 bool UITheme::supportsCoverGrid() { return HalMemory::getPsramHeap().totalBytes > 0; }

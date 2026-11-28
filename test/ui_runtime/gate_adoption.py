@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
+section_recovery = sys.argv[2:] == ['section']
 
 def method(path, name):
     text = (SOURCE / path).read_text()
@@ -28,12 +29,15 @@ code = r'''
 #include <xp_ui_updates.h>
 #include <cassert>
 #include <memory>
+#include <functional>
 #include <cstdio>
 #define LOG_DBG(...) ((void)0)
 #define tr(x) #x
+static std::function<bool(unsigned)> arenaFault;
 static bool failGrowth=false;
 static unsigned growthCalls=0;
 template<class T> std::unique_ptr<T> makeUniqueNoThrow(unsigned n) {
+  if(arenaFault && arenaFault(n))return {};
   if(n==64) {++growthCalls;if(failGrowth)return {};}
   return std::unique_ptr<T>(new typename std::remove_extent<T>::type[n]);
 }
@@ -122,6 +126,9 @@ if 'KOReaderUiActivity::cancelRejectedInput(' in ko:
     code += '\n' + method('src/activities/reader/KOReaderUiActivity.cpp','KOReaderUiActivity::cancelRejectedInput(')
 else:
     code += '\nvoid KOReaderUiActivity::cancelRejectedInput(const XpUiInput& i){RustActivityAdapter::cancelRejectedInput(i);}'
+if section_recovery:
+    code += (ROOT/'test/ui_settings/SectionRecovery.inc').read_text()
+    code += method('src/activities/settings/SettingsActivity.cpp','SettingsActivity::buildRustScene(')
 code += r'''
 template<class T> void gestures(T& a,GfxRenderer& r,MappedInputManager& i,bool touch) {
  i={};if(touch)i.touchFlags=XP_UI_TOUCH_PRESSED|XP_UI_TOUCH_HELD;
@@ -167,8 +174,11 @@ with tempfile.TemporaryDirectory(prefix='gate-adoption-') as tmp:
     stub=stub.replace('bool wasPressed(Button b)', 'bool hasTouch()const{return true;} bool wasScreenLongPress(int&,int&)const{return false;} bool wasPressed(Button b)')
     stub=stub.replace('XpNativeProvider textProvider()', 'int getScreenWidth()const{return 480;} int getScreenHeight()const{return 800;} XpNativeProvider textProvider()')
     (p/'Activity.h').write_text(stub)
+    if section_recovery:
+        code = code.replace(' puts("gate adoption passed");', ' checkSectionRecovery(); puts("section initial arena, growth, and paint recovery passed");')
     (p/'check.cpp').write_text(code)
-    subprocess.run(['c++','-std=c++17', '-DXP_SD_FONT_CATALOG','-I'+str(p),'-I'+str(ROOT/'test/ui_runtime/stubs'),
+    section_flags = ['-std=c++20', '-I'+str(ROOT/'src'), '-I'+str(ROOT/'test/ui_settings/stubs')] if section_recovery else []
+    subprocess.run(['c++','-std=c++17', '-DXP_SD_FONT_CATALOG','-I'+str(p),'-I'+str(ROOT/'test/ui_runtime/stubs'), *section_flags,
                     '-I'+str(ROOT/'rust/crates/xp-ffi/include'),str(p/'check.cpp'),str(p/'RustActivityAdapter.cpp'),
                     str(ROOT/'test/cmake/xp_ffi_host.cpp'),sys.argv[1],'-o',str(p/'check')],check=True)
     subprocess.run([str(p/'check'),*sys.argv[2:]],check=True)

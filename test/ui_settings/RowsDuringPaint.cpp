@@ -2,15 +2,18 @@
 #include <I18nKeys.h>
 #include <fontIds.h>
 #include <freertos/FreeRTOS.h>
-#include <freertos/event_groups.h>
+#include <freertos/task.h>
 #include <xp_ui_settings.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <mutex>
+#include <semaphore>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -89,6 +92,9 @@ struct SettingsActivity : SettingsUiActivity {
   bool checkBorrow = false;
   std::atomic<bool> borrowed{false};
   bool rowsNeedRebuild = false;
+#ifndef FBF_TEST_HISTORICAL_ROWS
+  SettingsRowsLock::State rowsState;
+#endif
   std::vector<SettingInfo> settings;
   struct Values : std::vector<std::string> {
     SettingsActivity& owner;
@@ -126,27 +132,37 @@ struct SettingsActivity : SettingsUiActivity {
 
 #ifndef FBF_TEST_HISTORICAL_ROWS
 void checkQueuedDraw() {
-  std::binary_semaphore resume{0};
-  resumeInput = &resume;
+  static std::binary_semaphore queued{0}, resume{0}, attempted{0};
+  SettingsRowsLock::State state;
   std::thread input;
   {
-    SettingsRowsLock first(SettingsRowsLock::Owner::Render);
-    input = std::thread([] { SettingsRowsLock edit(SettingsRowsLock::Owner::Input); });
-    inputWaitOrCompletion.acquire();
+    SettingsRowsLock first(state, SettingsRowsLock::Owner::Render);
+    input = std::thread([&] {
+      onTaskDelay = [] {
+        onTaskDelay = nullptr;
+        queued.release();
+        resume.acquire();
+      };
+      SettingsRowsLock edit(state, SettingsRowsLock::Owner::Input);
+    });
+    queued.acquire();
   }
   std::atomic<bool> drew{false};
   std::thread second([&] {
-    SettingsRowsLock draw(SettingsRowsLock::Owner::Render);
+    onTaskDelay = [] {
+      onTaskDelay = nullptr;
+      attempted.release();
+    };
+    SettingsRowsLock draw(state, SettingsRowsLock::Owner::Render);
     drew = true;
-    renderWaitOrCompletion.release();
+    attempted.release();
   });
-  renderWaitOrCompletion.acquire();
+  attempted.acquire();
   assert(!drew);
   resume.release();
   input.join();
   second.join();
-  assert(drew && renderWaitOrCompletion.try_acquire());
-  resumeInput = nullptr;
+  assert(drew && attempted.try_acquire());
 }
 #endif
 }  // namespace

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "SettingsRowsLock.h"
 #include "SettingsSection.h"
 #include "SettingsUiActivity.h"
 #include "components/OptionPopup.h"
@@ -186,9 +187,9 @@ struct SettingInfo {
 class SettingsActivity final : public SettingsUiActivity {
   const SettingsSection section;
   bool rowsNeedRebuild = false;
-  std::vector<SettingInfo> settings;
-
+  SettingsRowsLock::State rowsState;
   XpUiSettingsQuickResume quickResume{};
+  std::vector<SettingInfo> settings;
 
   OptionPopup optionPopup;
 
