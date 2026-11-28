@@ -26,28 +26,56 @@ const _: () = assert!(core::mem::size_of::<Entry>() == 12);
 
 const FONT_SLOTS: usize = 8;
 const RECORD_BYTES: usize = CAPACITY * core::mem::size_of::<Entry>();
-pub(crate) const PLAN_BYTES: usize = RECORD_BYTES + FONT_SLOTS * core::mem::size_of::<i32>();
+const INDEX_OFFSET: usize = RECORD_BYTES + FONT_SLOTS * core::mem::size_of::<i32>();
+pub(crate) const PLAN_BYTES: usize = INDEX_OFFSET + core::mem::size_of::<Index>();
 
 pub(crate) struct GrayPlan {
     storage: Buffer,
+}
+// Keep the list index in the plan allocation. Buffered image renders never need it.
+struct Index {
     heads: [u16; 7],
     tails: [u16; 7],
     fonts: usize,
     count: usize,
-    pub(crate) valid: Cell<bool>,
+    valid: Cell<bool>,
     captured: u32,
+    body_bottom: i32,
 }
 impl GrayPlan {
     pub(crate) fn new(resources: &'static abi::Resources) -> Option<Self> {
-        Some(Self {
-            storage: Buffer::allocate(resources, abi::MEMORY_DEFAULT, PLAN_BYTES)?,
-            heads: [NONE; 7],
-            tails: [NONE; 7],
-            fonts: 0,
-            count: 0,
-            valid: Cell::new(false),
-            captured: 0,
-        })
+        let storage = Buffer::allocate(resources, abi::MEMORY_DEFAULT, PLAN_BYTES)?;
+        unsafe {
+            storage
+                .as_ptr()
+                .add(INDEX_OFFSET)
+                .cast::<Index>()
+                .write(Index {
+                    heads: [NONE; 7],
+                    tails: [NONE; 7],
+                    fonts: 0,
+                    count: 0,
+                    valid: Cell::new(false),
+                    captured: 0,
+                    body_bottom: 0,
+                });
+        }
+        Some(Self { storage })
+    }
+    fn index(&self) -> &Index {
+        unsafe { &*self.storage.as_ptr().add(INDEX_OFFSET).cast::<Index>() }
+    }
+    fn index_mut(&mut self) -> &mut Index {
+        unsafe { &mut *self.storage.as_ptr().add(INDEX_OFFSET).cast::<Index>() }
+    }
+    pub(super) fn invalidate(&self) {
+        self.index().valid.set(false)
+    }
+    pub(crate) fn valid(&self) -> bool {
+        self.index().valid.get()
+    }
+    pub(crate) fn body_bottom(&self) -> i32 {
+        self.index().body_bottom
     }
     pub(super) unsafe fn add(
         &mut self,
@@ -56,11 +84,11 @@ impl GrayPlan {
         style: u8,
         p: textm::draw::Placement,
     ) {
-        if !self.valid.get() {
+        if !self.index().valid.get() {
             return;
         }
         if p.glyph.is_null() || p.scale_num != p.scale_den {
-            self.valid.set(false);
+            self.index().valid.set(false);
             return;
         }
         let glyph = *p.glyph;
@@ -68,15 +96,16 @@ impl GrayPlan {
             return;
         }
         if paint.source.resolve(p.glyph).is_none() {
-            self.valid.set(false);
+            self.index().valid.set(false);
             return;
         }
         let (Ok(x), Ok(y)) = (i16::try_from(paint.x + p.x), i16::try_from(paint.y + p.y)) else {
-            self.valid.set(false);
+            self.index().valid.set(false);
             return;
         };
         let left = i32::from(x) + i32::from(glyph.left);
         let top = i32::from(y) - i32::from(glyph.top);
+        self.index_mut().body_bottom = self.index().body_bottom.max(top + i32::from(glyph.height));
         let (start, end) = xp_core::strip::row_bounds(
             &paint.target,
             Clip {
@@ -93,29 +122,29 @@ impl GrayPlan {
             return;
         }
         let fonts = self.storage.as_ptr().add(RECORD_BYTES).cast::<i32>();
-        let font_index = match slice::from_raw_parts(fonts, self.fonts)
+        let font_index = match slice::from_raw_parts(fonts, self.index().fonts)
             .iter()
             .position(|id| *id == font)
         {
             Some(i) => i,
-            None if self.fonts < FONT_SLOTS => {
-                fonts.add(self.fonts).write(font);
-                self.fonts += 1;
-                self.fonts - 1
+            None if self.index().fonts < FONT_SLOTS => {
+                fonts.add(self.index().fonts).write(font);
+                self.index_mut().fonts += 1;
+                self.index().fonts - 1
             }
             None => {
-                self.valid.set(false);
+                self.index().valid.set(false);
                 return;
             }
         };
         for strip in start / 80..(end + 79) / 80 {
-            if self.count == CAPACITY {
-                self.valid.set(false);
+            if self.index().count == CAPACITY {
+                self.index().valid.set(false);
                 return;
             }
             let i = strip as usize;
-            let n = self.count as u16;
-            entries.add(self.count).write(Entry {
+            let n = self.index().count as u16;
+            entries.add(self.index().count).write(Entry {
                 font: font_index as u8,
                 cp: p.codepoint,
                 x,
@@ -123,18 +152,18 @@ impl GrayPlan {
                 next: NONE,
                 style,
             });
-            if self.tails[i] == NONE {
-                self.heads[i] = n
+            if self.index().tails[i] == NONE {
+                self.index_mut().heads[i] = n
             } else {
-                (*entries.add(self.tails[i] as usize)).next = n;
+                (*entries.add(self.index().tails[i] as usize)).next = n;
             }
-            self.tails[i] = n;
-            self.count += 1;
+            self.index_mut().tails[i] = n;
+            self.index_mut().count += 1;
         }
     }
     #[inline(never)]
     pub(crate) unsafe fn replay(&mut self) -> bool {
-        if !self.valid.get() {
+        if !self.index().valid.get() {
             return false;
         }
         let Some(target) = snapshot() else {
@@ -143,7 +172,7 @@ impl GrayPlan {
         let t = &target.glyphs;
         if t.strip == 0
             || t.absolute != 0
-            || !(1..=2).contains(&t.plane)
+            || t.plane > 2
             || t.origin_y % 80 != 0
             || !(0..528).contains(&t.origin_y)
             || t.rows != (528 - t.origin_y).min(80)
@@ -151,15 +180,15 @@ impl GrayPlan {
         {
             return false;
         }
-        if (*(*target.fonts).registry.generation).load(Ordering::Relaxed) != self.captured {
-            self.valid.set(false);
+        if (*(*target.fonts).registry.generation).load(Ordering::Relaxed) != self.index().captured {
+            self.index().valid.set(false);
             return false;
         }
         let bytes = slice::from_raw_parts_mut(t.buffer, t.buffer_len as usize);
         let mut surface = Surface::from_validated(t, bytes);
         let mut source: BitmapSource = core::mem::zeroed();
         let mut selected = None;
-        let mut index = self.heads[(t.origin_y / 80) as usize];
+        let mut index = self.index().heads[(t.origin_y / 80) as usize];
         while index != NONE {
             let e = self
                 .storage
@@ -171,7 +200,7 @@ impl GrayPlan {
                 let fonts = self.storage.as_ptr().add(RECORD_BYTES).cast::<i32>();
                 let data = Owner::data(target.fonts, *fonts.add(usize::from(e.font)), e.style);
                 if data.is_null() {
-                    self.valid.set(false);
+                    self.index().valid.set(false);
                     break;
                 }
                 font_registry::xp_font_registry_source(target.fonts, data, &mut source);
@@ -180,7 +209,7 @@ impl GrayPlan {
             let data = &*source.font;
             let (_, g) = Font::new(data).glyph_with_pointer(e.cp);
             let Some(bits) = source.resolve(g) else {
-                self.valid.set(false);
+                self.index().valid.set(false);
                 break;
             };
             let d = Draw {
@@ -199,14 +228,14 @@ impl GrayPlan {
             surface.draw(slice::from_raw_parts(bits.data, bits.len as usize), &d);
             index = e.next;
         }
-        if !self.valid.get() {
+        if !self.index().valid.get() {
             bytes.fill(0);
         }
-        self.valid.get()
+        self.index().valid.get()
     }
 }
 
-unsafe fn snapshot() -> Option<direct::Target> {
+pub(crate) unsafe fn snapshot() -> Option<direct::Target> {
     let mut out = core::mem::MaybeUninit::uninit();
     if direct::xp_native_render_target(out.as_mut_ptr(), ptr::null_mut()) == 0 {
         return None;
@@ -271,13 +300,13 @@ pub(crate) unsafe fn prepare(plan: &mut GrayPlan, arena: &[u8], font: i32, x: i3
         diagnostic: None,
         ..normal
     };
-    plan.captured = (*normal.generation).load(Ordering::Relaxed);
-    plan.valid.set(true);
+    plan.index_mut().captured = (*normal.generation).load(Ordering::Relaxed);
+    plan.index().valid.set(true);
     let status = direct::record_gray(arena, &target, &provider, plan, font, x, y);
-    plan.valid.set(
-        plan.valid.get()
+    plan.index().valid.set(
+        plan.index().valid.get()
             && status == 0
             && !resident.missed.get()
-            && plan.captured == (*normal.generation).load(Ordering::Relaxed),
+            && plan.index().captured == (*normal.generation).load(Ordering::Relaxed),
     );
 }

@@ -208,10 +208,40 @@ impl Uc8253 {
         command: u8,
         frame: &mut Frame<'_>,
     ) -> Result<(), u32> {
+        let resident = frame.resident;
         let Some(source) = frame.source() else {
             self.plane(bus, command, frame.bytes(), self.height)?;
             return Ok(());
         };
+        if resident && self.width == 792 && self.height == 528 && source.rows() == 80 {
+            // Reverse the bands as well as their rows, preserving the buffered CS frame.
+            let mut end = self.height;
+            while end > 0 {
+                let y = (end - 1) / 80 * 80;
+                let data = match source.paint(y, end - y) {
+                    Ok(data) if data.len() == usize::from(end - y) * 99 => data,
+                    _ => {
+                        if end != self.height {
+                            let _ = bus.reverse_band(&[]);
+                            bus.txn_end();
+                        }
+                        return Err(INVALID);
+                    }
+                };
+                if end == self.height {
+                    bus.cmd(command);
+                    bus.txn_begin();
+                }
+                if let Err(error) = bus.reverse_band(data) {
+                    bus.txn_end();
+                    return Err(error);
+                }
+                end = y;
+            }
+            let result = bus.reverse_band(&[]);
+            bus.txn_end();
+            return result;
+        }
         let stride = usize::from(self.width / 8);
         let mut y = 0;
         while y < self.height {
@@ -579,6 +609,7 @@ impl Uc8253 {
             Some(source) => Frame::streamed(source)?,
             None => Frame::buffered(r.data.unwrap_or(&[])),
         };
+        frame.resident = r.flags & FLAG_RESIDENT_SOURCE != 0;
         let off = r.flags & FLAG_TURN_OFF != 0;
         let mut result = RESULT_COMMITTED;
         match r.operation {

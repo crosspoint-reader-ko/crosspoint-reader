@@ -138,6 +138,8 @@ pub(super) struct State {
     pub(super) history: History,
     pub(super) last_saved: (i32, i32, i32),
     pub(super) idle_prewarm: Position,
+    #[cfg(feature = "display-uc8253")]
+    pub(super) turn_origin: Option<core::num::NonZeroU16>,
     pub(super) last_turn_ms: u32,
     pub(super) turn_duration_ms: u32,
     pub(super) last_render_ms: u32,

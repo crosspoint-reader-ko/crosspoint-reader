@@ -111,6 +111,9 @@ pub struct Services {
     pub execute: Option<unsafe extern "C" fn(*mut c_void, *const Op) -> u32>,
 }
 pub trait Renderer {
+    fn prepare_resident(&self) -> bool {
+        false
+    }
     fn query(&self, query: Query) -> u32;
     fn execute(&self, command: Command) -> u32;
 }
@@ -315,7 +318,7 @@ impl Engine<'_> {
             }
         }
     }
-    fn run(mut self, strip_enabled: bool) {
+    fn run<const RESIDENT: bool>(mut self, strip_enabled: bool) {
         self.mark();
         self.command(Command::ImageReset);
         self.command(Command::PrewarmBegin);
@@ -347,7 +350,7 @@ impl Engine<'_> {
             self.command(Command::Display(Refresh::Fast));
             self.command(Command::Clear(255));
         }
-        let mut active = false;
+        let mut active = RESIDENT && self.renderer.prepare_resident();
         if strip_enabled {
             if self.query(Query::StripBoard) != 0 && self.query(Query::Elements) <= 512 {
                 let scratch_bytes = self.query(Query::WidthBytes).wrapping_mul(80);
@@ -452,7 +455,14 @@ pub fn render(renderer: &dyn Renderer, strip_enabled: bool) {
         renderer,
         next_mark: 0,
     }
-    .run(strip_enabled);
+    .run::<false>(strip_enabled);
+}
+pub fn render_resident(renderer: &dyn Renderer) {
+    Engine {
+        renderer,
+        next_mark: 0,
+    }
+    .run::<true>(false);
 }
 const _: () = {
     assert!(Query::Now as u8 == 0);

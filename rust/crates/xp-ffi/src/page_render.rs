@@ -126,7 +126,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn font(&mut self, requested: i32, section: i32) -> i32 {
         #[cfg(feature = "display-uc8253")]
         if self.gray.is_some() && requested != section && !self.engine.exists(requested) {
-            self.gray.as_mut().unwrap().valid.set(false);
+            self.gray.as_mut().unwrap().invalidate();
             return section;
         }
         if requested == section
@@ -144,8 +144,8 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn advance(&self, t: Text<'_>, mode: MeasureMode) -> i32 {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_ref() {
-            if !plan.valid.get() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
-                plan.valid.set(false);
+            if !plan.valid() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
+                plan.invalidate();
                 return 0;
             }
         }
@@ -164,8 +164,8 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_mut() {
             // A failed bidi workspace loan can change visual order on replay.
-            if !plan.valid.get() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
-                plan.valid.set(false);
+            if !plan.valid() || textm::native::needs_bidi_workspace(t.bytes, t.direction) {
+                plan.invalidate();
                 return;
             }
         }
@@ -185,7 +185,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
                 if font != t.font && self.engine.is_sd(font) {
                     #[cfg(feature = "display-uc8253")]
                     if let Some(plan) = self.gray.as_mut() {
-                        plan.valid.set(false);
+                        plan.invalidate();
                         return;
                     }
                     self.services
@@ -194,7 +194,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
                 if !self.select(font, t.style) {
                     #[cfg(feature = "display-uc8253")]
                     if let Some(plan) = self.gray.as_mut() {
-                        plan.valid.set(false);
+                        plan.invalidate();
                     }
                     return;
                 }
@@ -285,7 +285,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, shade: bool) {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_mut() {
-            plan.valid.set(false);
+            plan.invalidate();
             return;
         }
         #[cfg(feature = "reader-strips")]
@@ -345,7 +345,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn scaled(&mut self, font: i32, text: &[u8], style: u8, scale: i32, mut x: i32, y: i32) {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_mut() {
-            plan.valid.set(false);
+            plan.invalidate();
             return;
         }
         #[cfg(feature = "reader-strips")]
@@ -390,7 +390,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn image(&mut self, i: u16, x: i32, y: i32, placeholder: bool) {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_mut() {
-            plan.valid.set(false);
+            plan.invalidate();
             return;
         }
         #[cfg(feature = "reader-strips")]

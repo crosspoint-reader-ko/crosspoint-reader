@@ -79,8 +79,8 @@ pub(crate) trait Physical: PhysicalResources {
     fn operation(&self, op: &Op) -> u32;
     #[cfg(feature = "reader-strips")]
     fn image_window(&self, bytes: *mut u8, length: u32);
-    #[cfg(feature = "reader-strips")]
+    #[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
     fn source(&self, source: *mut crate::display_source::DisplaySource) -> bool;
-    #[cfg(feature = "reader-strips")]
+    #[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
     fn framebuffer(&self) -> (*mut u8, usize);
 }

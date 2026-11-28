@@ -8,8 +8,8 @@ table Modes XP_NETWORK_MODES_PHYSICAL XpNetworkModesPhysical rust/crates/xp-ffi/
 # Physical permission is an exact root/export pair and still requires a lock line.
 physical EPUB.input_raw_contact xp_hal_input_adc # ADC HAL sample.
 physical EPUB.local_calendar xp_hal_clock_read # Clock HAL calendar.
-physical EPUB.render_physical_operation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Panel/bus HAL continuation.
-physical App.refresh xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Panel/bus HAL continuation.
+physical EPUB.render_physical_operation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+physical App.refresh xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical WiFi.clock_sync xp_hal_clock_sync # Clock HAL synchronization.
 physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached through the directly imported Wi-Fi table.
 physical EPUB.child_definition_payload_find xp_inflate_small_step_segmented # 280895ff6: DictZip borrows four caller-owned history buffers to decode one SD chunk.
@@ -53,7 +53,7 @@ deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chap
 deferred EPUB.child_definition_payload_find R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.
-physical EPUB.child_definition_selection_child xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry.
+physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_list_help R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_list_icon R6 # Deferred dictionary/selection/chapter child bridge.
@@ -62,7 +62,7 @@ deferred EPUB.child_lookup_find R6 # Deferred dictionary/selection/chapter child
 deferred EPUB.child_lookup_index R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_lookup_open R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_qr_draw R6 # Deferred dictionary/selection/chapter child bridge.
-physical EPUB.child_selection xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words.
+physical EPUB.child_selection xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
@@ -236,8 +236,8 @@ deferred Runtime.settings_save SET-OWN # Explicit R-RUNTIME decision and ruling 
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
 physical EPUB.render_geometry xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
-physical EPUB.render_restore_bw xp_display_execute # Stored RustPanelDriver virtual method; panel capability/operation continuation.
-physical EPUB.framebuffer_lend xp_display_execute # Stored RustPanelDriver virtual method; panel capability/operation continuation.
+physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+physical EPUB.framebuffer_lend xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical EPUB.protection_stream xp_inflate_init xp_inflate_state_align xp_inflate_state_size xp_inflate_step # Reader readPrepared calls SDK ZIP/miniz byte-stream decompression through MinizCompat directly; legacy decryptToSink is not called.
 callback xp_dialog_deliver # Borrows XpAppLegacy to deliver a dialog result synchronously; retained parent stays owned by the app.
 callback xp_keyboard_deliver # Borrows XpAppLegacy to deliver a keyboard result synchronously; no callback retention.
@@ -245,7 +245,7 @@ callback xp_native_render_target # Fills XpPageTarget and XpUiPaint output table
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
 callback EPUB.build_metrics # Returns native layout metric callbacks for the section build.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
-callback EPUB.display_source # Receives a Rust display source table; lifetime covers the configured display source.
+callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
 callback Modes.resources # Returns native settings resources including label/draw function pointers.
 callback EPUB.time_services # Returns native time service callbacks; no Rust callback parameter is retained.
 callback EPUB.time_start_sync # Registers a Rust time notification callback for asynchronous SNTP completion; review context lifetime.
@@ -271,3 +271,15 @@ deferred App.text_draw THEME-CHROME # Reader toolbar_view.rs:140 and children/li
 deferred App.text_box_height THEME-CHROME # Reader children/list.rs:188 measures wrapped menu text through the same shared native chrome.
 deferred EPUB.child_header THEME-CHROME # Reader children/list.rs:53 -> RustReaderDrawing.cpp drawReaderHeader uses the shared native theme header.
 deferred App.footer_draw THEME-CHROME # Reader children/list.rs:59 and book_render.rs book_error draw shared native hints on menu and error screens.
+
+import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
+import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.
+physical EPUB.child_definition_payload_prepare xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical EPUB.child_sync xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical EPUB.child_text_settings xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical EPUB.popup_process_render xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical Runtime.screenshot xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
+physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.

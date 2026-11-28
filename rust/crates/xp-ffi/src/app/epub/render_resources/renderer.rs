@@ -5,7 +5,11 @@ use core::ffi::c_void;
 use core::pin::Pin;
 use xp_ui::reader::render::{self, Buffer, Command, Plane, Query, Renderer};
 
+#[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+mod bands;
 pub(crate) trait Context {
+    #[cfg(feature = "display-uc8253")]
+    fn status_target(&self, _target: &mut crate::page_render::direct::Target) {}
     fn now(&self) -> u32;
     fn has_images(&self) -> bool;
     #[cfg(feature = "display-uc8253")]
@@ -44,6 +48,7 @@ struct Call<'a, P, C> {
     resources: &'static abi::Resources,
 }
 
+#[inline(never)]
 pub(crate) fn run<P: physical::Physical, C: Context>(
     owner: Pin<&PageResources>,
     arena: &[u8],
@@ -52,7 +57,7 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
     resources: &'static abi::Resources,
     geometry: PageGeometry,
     strips: bool,
-) {
+) -> bool {
     let replay = core::pin::pin!(Replay {
         owner,
         physical,
@@ -67,9 +72,14 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
         replay: &replay,
         resources,
     };
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    if strips {
+        return bands::render(&call);
+    }
     render::render(&call, strips);
     // The pinned callback context outlives the lease's final detach callback.
     drop(call);
+    true
 }
 
 fn buffer(value: Buffer) -> PlaneBuffer {
@@ -124,7 +134,7 @@ impl<P: physical::Physical, C: Context> Call<'_, P, C> {
         };
         let page = self.frame.owner.frame.page.get();
         unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
-        if plan.valid.get() {
+        if plan.valid() {
             self.gray.replace(Some(plan));
         }
     }

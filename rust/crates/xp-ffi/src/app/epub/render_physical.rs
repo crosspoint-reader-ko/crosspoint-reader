@@ -43,11 +43,11 @@ impl physical::Physical for XpEpubLeaves {
     fn image_window(&self, bytes: *mut u8, length: u32) {
         unsafe { (self.image_read_window)(bytes, length) };
     }
-    #[cfg(feature = "reader-strips")]
+    #[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
     fn source(&self, source: *mut crate::display_source::DisplaySource) -> bool {
         unsafe { (self.display_source)(source) != 0 }
     }
-    #[cfg(feature = "reader-strips")]
+    #[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
     fn framebuffer(&self) -> (*mut u8, usize) {
         let mut size = 0;
         let bytes = unsafe { (self.framebuffer_view)(&mut size) };

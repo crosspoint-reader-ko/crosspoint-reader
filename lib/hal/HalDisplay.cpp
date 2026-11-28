@@ -144,3 +144,9 @@ uint32_t HalDisplay::getBufferSize() const { return einkDisplay.getBufferSize();
 #if defined(XP_STRIP_RENDER) && XP_STRIP_RENDER
 bool HalDisplay::setFrameSource(XpDisplaySource* source) { return einkDisplay.setFrameSource(source); }
 #endif
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+bool HalDisplay::setResidentTextSource(XpDisplaySource* source) { return einkDisplay.setResidentTextSource(source); }
+void HalDisplay::abandonResidentText() { einkDisplay.abandonResidentText(); }
+extern "C" void freeink_x3_abandon_band() { display.abandonResidentText(); }
+#endif

@@ -121,6 +121,17 @@ impl Bus for &DisplayBus {
             Err(status)
         }
     }
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    fn reverse_band(&mut self, data: &[u8]) -> Result<(), u32> {
+        extern "C" {
+            fn freeink_x3_reverse_band(ctx: *mut c_void, data: *const u8, len: usize) -> bool;
+        }
+        if unsafe { freeink_x3_reverse_band(self.ctx, data.as_ptr(), data.len()) } {
+            Ok(())
+        } else {
+            Err(INVALID)
+        }
+    }
     fn txn_end(&mut self) {
         if let Some(callback) = self.txn_end {
             unsafe { callback(self.ctx) }
@@ -548,9 +559,9 @@ pub unsafe extern "C" fn xp_display_x3_default_config(
     config.write(value);
 }
 
-#[cfg(feature = "reader-strips")]
+#[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
 use crate::display_source::DisplaySource;
-#[cfg(feature = "reader-strips")]
+#[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
 impl xp_display::frame::Source for DisplaySource {
     fn rows(&self) -> u16 {
         self.rows
@@ -572,7 +583,7 @@ impl xp_display::frame::Source for DisplaySource {
 /// Same initialized storage/bus contract as xp_display_execute. Source owns exclusive
 /// scratch and a frozen scene through this call. Paint may use disjoint raster state,
 /// but must not reenter this display controller, retain scratch or unwind.
-#[cfg(feature = "reader-strips")]
+#[cfg(any(feature = "reader-strips", feature = "display-uc8253"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_display_execute_source(
     storage: *mut c_void,
@@ -605,7 +616,7 @@ pub unsafe extern "C" fn xp_display_execute_source(
     let status = match (*storage.cast::<Header>()).controller {
         #[cfg(feature = "display-uc8253")]
         UC8253_X3 => uc8253::execute_source(storage, &mut bus, request, source),
-        #[cfg(feature = "display-ssd1677")]
+        #[cfg(all(feature = "reader-strips", feature = "display-ssd1677"))]
         SSD1677 => ssd1677::execute_source(storage, &mut bus, request, source),
         _ => Err(UNSUPPORTED),
     };

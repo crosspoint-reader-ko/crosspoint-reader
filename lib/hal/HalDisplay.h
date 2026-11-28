@@ -12,6 +12,11 @@ class HalDisplay {
   bool setFrameSource(XpDisplaySource* source);
 #endif
 
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  bool setResidentTextSource(XpDisplaySource* source);
+  void abandonResidentText();
+#endif
+
   using GrayscaleMode = freeink::GrayscaleMode;
   using GrayscaleCapabilities = freeink::GrayscaleCapabilities;
   using GrayscaleBase = freeink::GrayscaleBase;

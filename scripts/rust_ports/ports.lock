@@ -307,6 +307,7 @@ App.refresh xp_display_abort
 App.refresh xp_display_capabilities
 App.refresh xp_display_drop
 App.refresh xp_display_execute
+App.refresh xp_display_execute_source
 App.refresh xp_display_init_v2
 App.refresh xp_hal_display_refresh
 App.refresh xp_hal_wake_reason
@@ -389,6 +390,7 @@ EPUB.child_definition_payload_prepare xp_dictionary_html
 EPUB.child_definition_payload_prepare xp_dictionary_html_limit
 EPUB.child_definition_payload_prepare xp_dictionary_html_ready
 EPUB.child_definition_payload_prepare xp_display_execute
+EPUB.child_definition_payload_prepare xp_display_execute_source
 EPUB.child_definition_payload_prepare xp_font_cache_release
 EPUB.child_definition_payload_prepare xp_font_registry_provider
 EPUB.child_definition_payload_prepare xp_font_registry_query
@@ -452,6 +454,7 @@ EPUB.child_definition_selection_child xp_display_abort
 EPUB.child_definition_selection_child xp_display_capabilities
 EPUB.child_definition_selection_child xp_display_drop
 EPUB.child_definition_selection_child xp_display_execute
+EPUB.child_definition_selection_child xp_display_execute_source
 EPUB.child_definition_selection_child xp_display_init_v2
 EPUB.child_definition_selection_child xp_font_frame_begin
 EPUB.child_definition_selection_child xp_font_frame_end
@@ -574,6 +577,7 @@ EPUB.child_selection xp_display_abort
 EPUB.child_selection xp_display_capabilities
 EPUB.child_selection xp_display_drop
 EPUB.child_selection xp_display_execute
+EPUB.child_selection xp_display_execute_source
 EPUB.child_selection xp_display_init_v2
 EPUB.child_selection xp_font_frame_begin
 EPUB.child_selection xp_font_frame_end
@@ -682,6 +686,7 @@ EPUB.child_sync xp_display_abort
 EPUB.child_sync xp_display_capabilities
 EPUB.child_sync xp_display_drop
 EPUB.child_sync xp_display_execute
+EPUB.child_sync xp_display_execute_source
 EPUB.child_sync xp_display_init_v2
 EPUB.child_sync xp_fnv1a64
 EPUB.child_sync xp_font_cache_release
@@ -796,6 +801,7 @@ EPUB.child_text_settings xp_display_abort
 EPUB.child_text_settings xp_display_capabilities
 EPUB.child_text_settings xp_display_drop
 EPUB.child_text_settings xp_display_execute
+EPUB.child_text_settings xp_display_execute_source
 EPUB.child_text_settings xp_display_init_v2
 EPUB.child_text_settings xp_font_cache_release
 EPUB.child_text_settings xp_font_glyph_miss
@@ -911,6 +917,8 @@ EPUB.child_wifi xp_native_draw_pixels
 EPUB.child_wifi xp_native_resolve
 EPUB.child_wifi xp_native_width
 EPUB.child_wifi xp_sd_font_prewarm
+EPUB.display_source xp_display_execute
+EPUB.display_source xp_display_execute_source
 EPUB.end_input XpAppCompatibility.home_action
 EPUB.end_input xp_ui_reader_end_update
 EPUB.end_input xp_ui_reader_hit
@@ -959,6 +967,7 @@ EPUB.fonts_ensure_loaded xp_sync_server_type
 EPUB.fonts_ensure_loaded xp_sync_store_save
 EPUB.fonts_take_corrupt_notice xp_sd_font_take_corrupt_notice
 EPUB.framebuffer_lend xp_display_execute
+EPUB.framebuffer_lend xp_display_execute_source
 EPUB.input_raw_contact xp_hal_input_adc
 EPUB.local_calendar xp_hal_clock_read
 EPUB.paint_dither xp_font_scanning
@@ -978,6 +987,7 @@ EPUB.popup_process_render xp_display_abort
 EPUB.popup_process_render xp_display_capabilities
 EPUB.popup_process_render xp_display_drop
 EPUB.popup_process_render xp_display_execute
+EPUB.popup_process_render xp_display_execute_source
 EPUB.popup_process_render xp_display_init_v2
 EPUB.popup_process_render xp_font_glyph_miss
 EPUB.popup_process_render xp_font_lookup
@@ -1018,11 +1028,13 @@ EPUB.render_physical_operation xp_display_abort
 EPUB.render_physical_operation xp_display_capabilities
 EPUB.render_physical_operation xp_display_drop
 EPUB.render_physical_operation xp_display_execute
+EPUB.render_physical_operation xp_display_execute_source
 EPUB.render_physical_operation xp_display_init_v2
 EPUB.render_physical_operation xp_hal_display_refresh
 EPUB.render_physical_operation xp_hal_wake_reason
 EPUB.render_physical_query xp_display_capabilities
 EPUB.render_restore_bw xp_display_execute
+EPUB.render_restore_bw xp_display_execute_source
 EPUB.settings_save LANGUAGE_CODES
 EPUB.settings_save xp_ble_write_json
 EPUB.settings_save xp_i18n_language_from_code
@@ -1139,6 +1151,7 @@ Legacy.create xp_display_abort
 Legacy.create xp_display_capabilities
 Legacy.create xp_display_drop
 Legacy.create xp_display_execute
+Legacy.create xp_display_execute_source
 Legacy.create xp_display_init_v2
 Legacy.create xp_flash_run
 Legacy.create xp_flash_validate
@@ -1529,6 +1542,7 @@ Runtime.screenshot xp_display_abort
 Runtime.screenshot xp_display_capabilities
 Runtime.screenshot xp_display_drop
 Runtime.screenshot xp_display_execute
+Runtime.screenshot xp_display_execute_source
 Runtime.screenshot xp_display_init_v2
 Runtime.screenshot xp_font_scanning
 Runtime.screenshot xp_hal_display_refresh
@@ -1571,6 +1585,7 @@ Runtime.sleep_enter xp_book_zip_memory
 Runtime.sleep_enter xp_book_zip_stream
 Runtime.sleep_enter xp_css_destroy
 Runtime.sleep_enter xp_display_execute
+Runtime.sleep_enter xp_display_execute_source
 Runtime.sleep_enter xp_hal_power_battery
 Runtime.sleep_enter xp_hal_power_lock
 Runtime.sleep_enter xp_hal_power_unlock
@@ -1941,6 +1956,7 @@ xp_settings_shell_theme_reload xp_display_abort
 xp_settings_shell_theme_reload xp_display_capabilities
 xp_settings_shell_theme_reload xp_display_drop
 xp_settings_shell_theme_reload xp_display_execute
+xp_settings_shell_theme_reload xp_display_execute_source
 xp_settings_shell_theme_reload xp_display_init_v2
 xp_settings_shell_theme_reload xp_font_glyph_miss
 xp_settings_shell_theme_reload xp_font_lookup

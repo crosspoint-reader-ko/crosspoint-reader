@@ -97,7 +97,6 @@ pub(super) unsafe fn dispatch(action: Action<'_>) -> u32 {
     }
 }
 
-#[cfg(feature = "reader-strips")]
 pub(super) unsafe fn execute_source(
     storage: *mut c_void,
     bus: &mut &DisplayBus,

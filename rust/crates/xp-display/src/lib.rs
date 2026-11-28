@@ -32,6 +32,13 @@ pub trait Bus {
     fn txn_data(&mut self, value: u8);
     fn txn_write(&mut self, data: &[u8]);
     fn txn_end(&mut self);
+    #[cfg(feature = "uc8253")]
+    fn reverse_band(&mut self, data: &[u8]) -> Result<(), u32> {
+        for row in data.rchunks_exact(99) {
+            self.txn_write(row);
+        }
+        Ok(())
+    }
     /// One command and one transaction, retaining one write per row.
     fn plane(&mut self, command: u8, data: &[u8], stride: u16, order: RowOrder) -> Result<(), u32>;
     fn reset(&mut self, settle_ms: u16);

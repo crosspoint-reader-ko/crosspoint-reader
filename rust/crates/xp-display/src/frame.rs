@@ -4,11 +4,12 @@ use crate::constants::INVALID;
 pub trait Source {
     /// Maximum native rows that fit the caller-owned scratch.
     fn rows(&self) -> u16;
-    /// Called only with the display transaction closed. No returned loan is retained.
+    /// Resident sources may paint while SPI is selected. The consumer copies or sends each loan before repainting.
     fn paint(&mut self, y: u16, rows: u16) -> Result<&[u8], u32>;
 }
 
 pub struct Frame<'a> {
+    pub(crate) resident: bool,
     bytes: &'a [u8],
     source: Option<&'a mut dyn Source>,
 }
@@ -16,6 +17,7 @@ impl<'a> Frame<'a> {
     pub fn buffered(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
+            resident: false,
             source: None,
         }
     }
@@ -25,6 +27,7 @@ impl<'a> Frame<'a> {
         }
         Ok(Self {
             bytes: &[],
+            resident: false,
             source: Some(source),
         })
     }

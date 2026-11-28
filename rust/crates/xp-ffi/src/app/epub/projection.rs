@@ -387,7 +387,18 @@ impl EpubSession {
 
     pub(super) fn apply_page_move(&self, movement: PageMove, record: bool) -> bool {
         match movement.kind {
-            1 => self.model(|state| state.current.page = movement.value),
+            1 => self.model(|state| {
+                #[cfg(feature = "display-uc8253")]
+                {
+                    if state.current.page != movement.value && state.turn_origin.is_none() {
+                        state.turn_origin = u16::try_from(state.current.page)
+                            .ok()
+                            .and_then(|p| p.checked_add(1))
+                            .and_then(core::num::NonZeroU16::new);
+                    }
+                }
+                state.current.page = movement.value;
+            }),
             2 => {
                 let access = self.lock_resources();
                 self.model(|state| {

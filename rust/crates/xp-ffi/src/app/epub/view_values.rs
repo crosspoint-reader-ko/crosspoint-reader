@@ -232,6 +232,7 @@ impl EpubSession {
         _facts: &Facts,
         status: &abi::XpEpubStatus,
         title: app_abi::Text,
+        draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
     ) {
         let value = abi::XpEpubStatus {
             title,
@@ -242,14 +243,7 @@ impl EpubSession {
             ),
             ..*status
         };
-        #[cfg(feature = "app-test")]
-        unsafe {
-            (self.leaves.paint_status)(&value)
-        };
-        #[cfg(not(feature = "app-test"))]
-        unsafe {
-            super::status_paint::paint(_facts, &value)
-        };
+        draw(_facts, &value);
     }
 
     // Keep the peer snapshot and the existing 64-byte snprintf result out of the
@@ -260,6 +254,7 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         facts: &Facts,
         status: &abi::XpEpubStatus,
+        draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
     ) {
         let mut flags = MaybeUninit::uninit();
         let mut peer = MaybeUninit::<abi::XpEpubPeer>::uninit();
@@ -300,6 +295,7 @@ impl EpubSession {
             facts,
             status,
             app_abi::Text::from_bytes(&title[..length]),
+            draw,
         );
     }
 
@@ -329,6 +325,23 @@ impl EpubSession {
     }
 
     pub(super) fn render_status_bar(&self, access: &ResourceAccess<'_>) {
+        self.with_status(access, &mut |_facts, value| {
+            #[cfg(feature = "app-test")]
+            unsafe {
+                (self.leaves.paint_status)(value)
+            };
+            #[cfg(not(feature = "app-test"))]
+            unsafe {
+                super::status_paint::paint(_facts, value)
+            };
+        });
+    }
+
+    pub(super) fn with_status(
+        &self,
+        access: &ResourceAccess<'_>,
+        draw: &mut impl FnMut(&Facts, &abi::XpEpubStatus),
+    ) {
         let section = self.section(access);
         let page = if section.is_some() {
             self.model(|state| state.current.page).wrapping_add(1)
@@ -369,18 +382,20 @@ impl EpubSession {
             building: 0,
         };
         match note {
-            3 => self.paint_connected_status(access, &facts, &status),
+            3 => self.paint_connected_status(access, &facts, &status, draw),
             4 => self.paint_status_title(
                 access,
                 &facts,
                 &status,
                 self.value_label(ids::STR_BT_LOW_MEMORY),
+                draw,
             ),
             1 => self.paint_status_title(
                 access,
                 &facts,
                 &status,
                 self.value_label(ids::STR_BT_CONNECTING),
+                draw,
             ),
             0 => {
                 let (automatic, duration) =
@@ -403,26 +418,26 @@ impl EpubSession {
                     if facts.status_height == 0 || facts.status_height == facts.progress_height {
                         status.y_offset = facts.status_margin;
                     }
-                    self.paint_status_title(access, &facts, &status, title.wire());
+                    self.paint_status_title(access, &facts, &status, title.wire(), draw);
                 } else if facts.title_mode == 1 {
                     if self
                         .with_chapter_title(access, false, |title| {
-                            self.paint_status_title(access, &facts, &status, title)
+                            self.paint_status_title(access, &facts, &status, title, draw)
                         })
                         .is_none()
                     {
-                        self.paint_status_title(access, &facts, &status, status.title);
+                        self.paint_status_title(access, &facts, &status, status.title, draw);
                     }
                 } else if facts.title_mode == 0 {
                     if let Some(book) = book {
                         with_book_text(book, super::session_book::title, |title| {
-                            self.paint_status_title(access, &facts, &status, title)
+                            self.paint_status_title(access, &facts, &status, title, draw)
                         });
                     } else {
-                        self.paint_status_title(access, &facts, &status, status.title);
+                        self.paint_status_title(access, &facts, &status, status.title, draw);
                     }
                 } else {
-                    self.paint_status_title(access, &facts, &status, status.title);
+                    self.paint_status_title(access, &facts, &status, status.title, draw);
                 }
             }
             _ => self.paint_status_title(
@@ -430,6 +445,7 @@ impl EpubSession {
                 &facts,
                 &status,
                 self.value_label(ids::STR_BT_FAILED),
+                draw,
             ),
         }
     }

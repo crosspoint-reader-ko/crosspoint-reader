@@ -31,6 +31,14 @@ impl Context for RenderContext<'_, '_> {
     fn text_only(&self) -> bool {
         !self.page.has_images()
     }
+    #[cfg(feature = "display-uc8253")]
+    fn status_target(&self, target: &mut crate::page_render::direct::Target) {
+        self.access
+            .owner
+            .with_status(self.access, &mut |facts, value| unsafe {
+                super::status_paint::paint_target(facts, value, target, true)
+            });
+    }
     fn images_need_decode(&self) -> bool {
         self.page.info(self.access.owner.leaves).images_need_decode != 0
     }
@@ -144,11 +152,11 @@ impl EpubSession {
         dither_images: bool,
         margins: [i32; 4],
         strip_enabled: bool,
-    ) {
+    ) -> bool {
         #[cfg(feature = "app-test")]
         if matches!(page.borrow(), View::Legacy(..)) {
             self.render_legacy_contents(access, page, font, margins, strip_enabled);
-            return;
+            return true;
         }
         #[cfg(feature = "app-test")]
         assert!(self.legacy_pages.get().is_none() && self.render_hooks.is_none());
@@ -166,7 +174,14 @@ impl EpubSession {
             inverted: self.leaves.query(PhysicalQuery::Inverted) != 0,
             ..PageGeometry::EMPTY
         };
-        renderer::run(
+        #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+        let strip_enabled = strip_enabled
+            && !geometry.inverted
+            && context.text_aa()
+            && context.text_only()
+            && context.elements() <= 512
+            && !self.has_clippings();
+        let committed = renderer::run(
             self.page_resources(access),
             view.arena(),
             self.leaves,
@@ -177,6 +192,7 @@ impl EpubSession {
         );
         // The run's frame lease detaches all Page/source loans before Page release.
         drop(page);
+        committed
     }
 }
 

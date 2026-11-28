@@ -219,6 +219,8 @@ void physicalImageWindow(uint8_t* bytes, uint32_t length) {
 uint8_t physicalDisplaySource(XpDisplaySource* source) {
 #if defined(XP_STRIP_RENDER) && XP_STRIP_RENDER
   return display.setFrameSource(source);
+#elif FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  return display.setResidentTextSource(source);
 #else
   (void)source;
   return 0;

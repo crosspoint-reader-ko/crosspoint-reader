@@ -307,7 +307,13 @@ impl EpubSession {
 
     fn drop_section(&self, access: &ResourceAccess<'_>) {
         let section = self.take_section(access);
-        self.model(|state| state.facts.section = None);
+        self.model(|state| {
+            state.facts.section = None;
+            #[cfg(feature = "display-uc8253")]
+            {
+                state.turn_origin = None;
+            }
+        });
         if let Some(section) = section {
             drop(section);
         }
