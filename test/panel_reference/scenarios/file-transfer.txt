@@ -1,0 +1,12 @@
+timeout:60
+ready
+press:down
+press:down
+press:confirm
+press:down
+press:down
+press:confirm
+wait:3
+wait-quiet:1
+shot:hotspot
+wait-quiet:1

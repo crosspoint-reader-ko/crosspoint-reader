@@ -1,0 +1,11 @@
+timeout:60
+ready
+press:power:1500
+wait-log:Entering deep sleep
+wait-quiet:1
+shot:sleep
+press:power:1500
+wait-log:Entering activity: Home
+wait-quiet:1
+shot:wake
+wait-quiet:1

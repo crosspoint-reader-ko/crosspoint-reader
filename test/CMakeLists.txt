@@ -262,3 +262,5 @@ add_subdirectory(runtime_ble)
 add_subdirectory(image_probe)
 add_subdirectory(jpeg_header_guard)
 add_subdirectory(reader_document_id)
+
+add_test(NAME PanelReferenceReaders COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/panel_reference/test_reference.py)

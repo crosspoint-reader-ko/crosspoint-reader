@@ -1,0 +1,7 @@
+timeout:60
+ready
+press:confirm
+press:confirm
+wait-log:Page render
+wait-quiet:1
+shot:image

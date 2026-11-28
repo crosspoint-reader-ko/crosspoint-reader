@@ -1,0 +1,12 @@
+timeout:60
+ready
+press:up
+press:confirm
+press:down
+press:confirm
+wait-quiet:1
+shot:display-settings
+press:confirm
+wait-quiet:1
+shot:sleep-picker
+wait-quiet:1

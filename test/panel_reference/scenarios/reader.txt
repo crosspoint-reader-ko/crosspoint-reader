@@ -1,0 +1,69 @@
+timeout:60
+ready
+shot:home
+press:confirm
+wait-log:Entering activity: FileBrowser
+press:confirm
+wait-log:Page render
+wait-quiet:1
+shot:first-open
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-1
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-2
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-3
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-4
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-5
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-6
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-7
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-8
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-9
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-10
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-11
+press:right
+wait-log:Page render
+wait-quiet:1
+shot:turn-12
+press:confirm
+wait-quiet:1
+shot:menu
+press:back
+press:back
+wait-log:Entering activity: Home
+wait-quiet:3
+press:confirm
+wait-log:Page render
+wait-quiet:1
+shot:reopen
+wait-quiet:1
