@@ -1,0 +1,30 @@
+{
+  "scenario": "file-transfer",
+  "script": "file-transfer.txt",
+  "script_sha256": "c7e01c11e3da7f7690ac545a22a0277ff674b2e9646cf50c6ad81355733c4221",
+  "source": "5caf54ee92866801067edfd8a271b0aee8bb0319",
+  "firmware": {
+    "firmware.bin": "c86a12167e8bfd4637d311986a5f7efd772ce1ee465b0f7e26c91164604c1f2a",
+    "firmware.elf": "f1399823a2c1ed7acb8bc4f3eb9cbba09035b185636ea64bb8d553e2f062939a"
+  },
+  "media": {
+    "/.crosspoint/settings.json": "d063f9be828877654f5666ac612c255605d7260a7942ece80e052c6a9ad8baee",
+    "/.crosspoint/state.json": "2517cdc1c1fe7d919c9ef32b5fabd60aef16fe37a0ca44cb618ad25eddd55585"
+  },
+  "protocol": {
+    "machine": "x3",
+    "rtc": "2026-01-01T09:00:00",
+    "sources": {
+      "wire.c": "72c522fdb3ab8ede56aab9c489b0841f7a45df70a7aab0369a541b90663daacc",
+      "heaptrace.patch": "4b630512589fccfb39e27abf34b183e59d21590f80eca414968cc717c4f3a820"
+    }
+  },
+  "tools": {
+    "cli": "af12104e0fcd1c9ee22fd7e1db5c9085cde212f50843975cbcb5973a15fa91f7",
+    "qemu": "7b3d85928d792b1a64adcd550f378a34297c2b30516fb7b50586872ee058bad9",
+    "wire_plugin": "f7c95c95f5e1cb1a7031659eb9c0fc20351c70e87cbc7f70228743159100ac44",
+    "heap_plugin": "036820c0afe755e353c219a06ef70cfb146c442318111f0520a4579c0c5a7cf4"
+  },
+  "trace": "file-transfer.txt.gz",
+  "trace_sha256": "50eb6b7c0ec396200cef0e9bcb8b7e0a31aaa1b0042b44ad6cc3d7ca3d06a48e"
+}

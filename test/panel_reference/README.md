@@ -99,6 +99,8 @@ Add `--check-only` to validate an existing capture against the supplied source, 
 | sleep | Sleep paint, deep sleep, new boot and wake to Home | 238 | 12 |
 | file-transfer | Access-point mode and running File Transfer server | 164 | 10 |
 
+Together these scenarios cover 3,088 chip-select intervals and 120 refresh triggers. Accounting for output enables reveals one empty interval at each of the eight boots. The earlier observer recorded the same bytes in every other interval.
+
 The baseline has one 52,272-byte framebuffer per boot. The toolbar backup consists of six 8,000-byte blocks and one 4,272-byte tail. Dismissing it frees all seven. The PNG decoder allocates and frees 32,768 bytes. The heap check reports every request of at least 26,136 bytes, and additionally tracks smaller blocks with the known backup owner. Sleep ends the first framebuffer lifetime at reset. All named scenarios were reachable. Glass appearance and real wake hardware require a device.
 
 Each wire record contains the command bytes, total byte count and SHA-256 over the ordered D/C and byte pairs for one chip-select interval. An empty interval counts. The observer tracks GPIO output enables and pull-ups, FIFO refills and reads of the hardware completion bit. It rejects a selected busy launch, stale FIFO, early CS or D/C transition, unsupported DMA, partial byte and unfinished transfer. Reset markers align the wire observer and heap plugin clocks. Packed references normalize only reset timestamps.
