@@ -46,8 +46,6 @@ args.add_argument("--tool-prefix", default="riscv32-esp-elf-")
 args.add_argument("--screen-mode", choices=("release", "compare"), help="qualify FBF-3 on this image")
 args.add_argument("--unit-base-audit", type=Path, help="audit output for the pinned 5caf54ee9 ELF")
 options = args.parse_args()
-if bool(options.screen_mode) != bool(options.unit_base_audit):
-    args.error("--screen-mode and --unit-base-audit must be supplied together")
 side = "candidate"
 elf = options.elf.resolve()
 out = options.out.resolve()
@@ -77,8 +75,11 @@ calls = linked.resolved_calls(work)
 by_name = {row["name"]: row for row in calls}
 if "xp_ffi::font_runtime::screen::observe" in by_name:
     mode = "compare" if "xp_ffi::app::scene::simple::try_paint" in by_name else "release"
-    if options.screen_mode != mode:
-        args.error(f"supply --screen-mode {mode} and --unit-base-audit for this FBF-3 ELF")
+    if options.screen_mode and options.screen_mode != mode:
+        args.error(f"expected --screen-mode {mode} for this FBF-3 ELF")
+    options.screen_mode = mode
+elif options.screen_mode or options.unit_base_audit:
+    args.error("this ELF has no FBF-3 screen observer")
 spec = json.loads(source.read_text())
 font_old = "xp_core::font::loaded::ensure::<<xp_ffi::font_registry::Owner>::ensure::{closure#0}>"
 font_new = "<xp_ffi::font_registry::Owner>::ensure"
@@ -665,6 +666,7 @@ for mode in ("sleep", "metadata"):
 run("branches.py", work, out / "sleep/RESULT.json", out / "sleep-continuations.json")
 run("metadata.py", out)
 if options.screen_mode:
-    run("screen_stack.py", "--audit", out, "--base-audit", options.unit_base_audit,
+    run("screen_stack.py", "--audit", out,
+        *(["--base-audit", options.unit_base_audit] if options.unit_base_audit else []),
         "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json")
 run("report.py", out)

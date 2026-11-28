@@ -52,6 +52,6 @@ def check(audit, base):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", required=True, type=Path)
-    parser.add_argument("--base-audit", required=True, type=Path)
+    parser.add_argument("--base-audit", type=Path, help="regenerate the pinned comparison totals")
     options = parser.parse_args()
     check(options.audit, options.base_audit)

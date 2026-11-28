@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 from functools import cache
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -144,29 +145,64 @@ class Image:
         raise ValueError((pc, size))
 
 
+# Reduced from the linked 5caf54ee9 base; keep only the totals used in comparisons.
+PIN = Path(__file__).with_name("data") / "simple-screen-base.json.gz"
+PIN_SHA256 = "f09cfdf444a2dfbb920c56cffce67925fb4508f443b5d9d307ca009e16fe8b45"
+
+
+def base_totals(folder):
+    chains = read(folder / "stack/candidate/default/selected-production-chains.json")
+    sleep = read(folder / "sleep-continuations.json")
+    assert chains["elf_sha256"] == sleep["elf"] == BASE
+    return dict(elf=BASE, routes={key: row["total"] for key, row in chains["routes"].items()},
+                sleep={key: {kind: row["total"] for kind, row in variants.items()}
+                       for key, variants in sleep["rows"].items()})
+
+
+def derive_reference(folder):
+    totals = base_totals(folder)
+    rows = audit(folder, folder, "base")["routes"]
+    totals["matched"] = {key: row["total"] for key, row in rows.items() if key.startswith(("paired/", "legacy/"))}
+    return totals
+
+
+def reference_bytes(totals):
+    return json.dumps(totals, sort_keys=True, separators=(",", ":")).encode()
+
+
+def reference_totals(folder=None):
+    data = reference_bytes(derive_reference(folder)) if folder else gzip.decompress(PIN.read_bytes())
+    if hashlib.sha256(data).hexdigest() != PIN_SHA256:
+        raise ValueError("simple-screen base totals differ from the pinned audit")
+    totals = json.loads(data)
+    if totals["elf"] != BASE:
+        raise ValueError("wrong base ELF for simple-screen totals")
+    return totals
+
+
 def audit(out, reference, mode):
     work = out / "stack/candidate/default"
     image = Image(work)
     measured = read(work / "selected-production-chains.json")
-    base = read(reference / "stack/candidate/default/selected-production-chains.json")
-    assert measured["elf_sha256"] == image.digest and base["elf_sha256"] == BASE
+    base = base_totals(reference) if mode == "base" else reference_totals(reference)
+    assert measured["elf_sha256"] == image.digest and base["elf"] == BASE
     assert (image.digest == BASE) == (mode == "base")
     routes = measured["routes"]
     assert routes.keys() == base["routes"].keys()
     result = {}
     sleep = read(out / "sleep-continuations.json")
-    base_sleep = read(reference / "sleep-continuations.json")
-    assert sleep["elf"] == image.digest and base_sleep["elf"] == BASE
-    assert sleep["rows"].keys() == base_sleep["rows"].keys()
+    base_sleep = base["sleep"]
+    assert sleep["elf"] == image.digest
+    assert sleep["rows"].keys() == base_sleep.keys()
     for family, variants in sleep["rows"].items():
-        assert variants.keys() == base_sleep["rows"][family].keys()
+        assert variants.keys() == base_sleep[family].keys()
         for kind, row in variants.items():
             key = "sleep/" + family + "/" + kind
             result[key] = dict(
                 task="loop",
                 total=row["total"],
                 margin=LIMITS["loop"] - row["total"],
-                base=base_sleep["rows"][family][kind]["total"],
+                base=base_sleep[family][kind],
                 base_route=key,
                 chain=row["chain"],
             )
@@ -201,7 +237,7 @@ def audit(out, reference, mode):
         full = label.startswith("inherited/")
         total = peak(chain, extra, full)
         restored = [(a, b) for a, b in zip(chain, chain[1:]) if not full and (a, b) in image.restored]
-        old = base["routes"][original]["total"] if original else 0
+        old = base["routes"][original] if original else 0
         row = dict(
             task=task,
             total=total,
@@ -449,7 +485,6 @@ def audit(out, reference, mode):
                         image.raster_resource(cb, image.initializer(owner, cb))
             record("paired/" + label, row["task"], ns, label)
     if mode != "base":
-        before = audit(reference, reference, "base")
         for key, row in result.items():
             counterpart = None
             if key.startswith("legacy/"):
@@ -461,7 +496,7 @@ def audit(out, reference, mode):
                 counterpart = "paired/" + row["base_route"]
             if counterpart:
                 row["base_route"] = counterpart
-                row["base"] = before["routes"][counterpart]["total"]
+                row["base"] = base["matched"][counterpart]
     failures = [k for k, r in result.items() if r["total"] > r["base"] and r["margin"] < 800]
     inherited_excess = [k for k, r in result.items() if r["margin"] < 0 and r["total"] <= r["base"]]
     return dict(
@@ -475,11 +510,11 @@ def audit(out, reference, mode):
         inherited_excess=inherited_excess,
         growing=sum(r["total"] > r["base"] for r in result.values()),
         failures=failures,
-        restored=[dict(caller=a, callee=b, sites=e) for (a, b), e in image.restored.items()],
+        restored=[dict(caller=a, callee=b, sites=e) for (a, b), e in sorted(image.restored.items())],
         frame_bytes={n: frame[n] for n in sorted({v for row in result.values() for v in row["chain"] if v in frame})},
         edges=[
             dict(caller=a, callee=b, caller_frame=frame[a], callee_frame=frame[b], evidence=e)
-            for (a, b), e in image.proof.items()
+            for (a, b), e in sorted(image.proof.items())
         ],
         routes=result,
     )
@@ -1000,7 +1035,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", required=True, type=Path)
-    parser.add_argument("--base-audit", required=True, type=Path)
+    parser.add_argument("--base-audit", type=Path, help="regenerate the pinned comparison totals from this audit")
     parser.add_argument("--mode", choices=("release", "compare"), required=True)
     parser.add_argument("--output", required=True, type=Path)
     if not __debug__:
