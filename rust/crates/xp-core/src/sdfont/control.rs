@@ -156,7 +156,10 @@ impl<'a> Control<'a> {
         registry: *mut Registry,
         load: impl FnOnce(&CStr) -> Option<FaceOwner<'a>>,
     ) -> Result<i32, LoadError> {
-        if mode == Mode::Replace && !self.name.bytes().is_empty() {
+        // UI-font faces can be loaded while the reader is built-in (empty name).
+        if mode == Mode::Replace
+            && (!self.name.bytes().is_empty() || !self.loaded.values().is_empty())
+        {
             self.unload(registry, None);
         }
         let index = registry::nearest(&family.files, points, 0, mode != Mode::Replace);

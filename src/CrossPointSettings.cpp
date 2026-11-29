@@ -40,6 +40,8 @@ XpStoreSettings view(CrossPointSettings& s) {
           sizeof(s.sdFontFamilyName),
           reinterpret_cast<uint8_t*>(s.dictionaryName),
           sizeof(s.dictionaryName),
+          reinterpret_cast<uint8_t*>(s.uiFontFamilyName),
+          sizeof(s.uiFontFamilyName),
           PluginLocations::anyPluginInstalledOnDisk,
           [](uint8_t language) -> XpStoreBytes {
             const char* code = language < getLanguageCount() ? LANGUAGE_CODES[language] : "EN";

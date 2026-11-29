@@ -57,16 +57,30 @@ unsafe fn log(event: Event, name: &CStr, a: u32, b: u32, dirty: bool) {
         ptr::null(),
     );
 }
+/// The UI font bound to the three UI slots (8, 10 and 12 pt).
+#[repr(C)]
+struct UiFont {
+    name: [u8; 32],
+    ids: [i32; 3],
+    // Slot fallbacks the UI font replaced (reader script fallbacks), restored on release.
+    saved: [i32; 3],
+}
 #[repr(C)]
 pub(crate) struct State {
     catalog: core::cell::UnsafeCell<Catalog<'static>>,
     dirty: AtomicBool,
+    ui: core::cell::UnsafeCell<UiFont>,
 }
 impl State {
     pub(crate) const unsafe fn new() -> Self {
         Self {
             catalog: core::cell::UnsafeCell::new(Catalog::new(&CATALOG_MEMORY)),
             dirty: AtomicBool::new(false),
+            ui: core::cell::UnsafeCell::new(UiFont {
+                name: [0; 32],
+                ids: [0; 3],
+                saved: [0; 3],
+            }),
         }
     }
 }
@@ -441,6 +455,8 @@ pub struct Settings {
     vector_family: core::cell::UnsafeCell<View>,
     #[cfg(any(test, feature = "app-test"))]
     vector_index: core::cell::UnsafeCell<usize>,
+    // UI font family (empty or null = built-in UI fonts); cleared when it cannot load.
+    ui_family: *mut c_char,
 }
 #[repr(C)]
 pub struct Continuation {
@@ -752,6 +768,9 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                 t.step = DONE;
             }
             DONE => {
+                if apply_ui(owner, s, t.dirty) {
+                    return emit(owner, t, DONE, Action::PersistSettings);
+                }
                 if t.boot {
                     log(
                         Event::Ready,
@@ -766,6 +785,134 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
             _ => return Action::Rejected,
         }
     }
+}
+/// Binds the chosen UI font to the UI slots, or the built-in fonts when none is chosen.
+/// Returns true when the choice could not load and was cleared.
+unsafe fn apply_ui(owner: *const Owner, s: &Settings, dirty: bool) -> bool {
+    let ui = &mut *(*owner).catalog.ui.get();
+    let registry = ptr::addr_of_mut!((*owner.cast_mut()).registry);
+    let wanted = if s.ui_family.is_null() {
+        c""
+    } else {
+        CStr::from_ptr(s.ui_family)
+    };
+    let current = CStr::from_bytes_until_nul(&ui.name).unwrap_or(c"");
+    let live = ui.ids.iter().all(|&id| id != 0 && (*registry).contains(id));
+    let mut cleared = false;
+    let mut reloaded = false;
+    // dirty: the family may have been deleted or replaced on the card.
+    if wanted != current || (!wanted.is_empty() && (dirty || !live)) {
+        release_ui(owner, s, ui);
+        if !wanted.is_empty() {
+            match load_ui(owner, wanted) {
+                UiLoad::Loaded(ids) => {
+                    ui.ids = ids;
+                    let n = wanted.to_bytes().len().min(ui.name.len() - 1);
+                    ui.name[..n].copy_from_slice(&wanted.to_bytes()[..n]);
+                    reloaded = true;
+                }
+                // Kept for the next ensure; built-in UI fonts meanwhile.
+                UiLoad::Skipped => {}
+                UiLoad::Failed => {
+                    *s.ui_family = 0;
+                    cleared = true;
+                }
+            }
+        }
+    }
+    if ui.ids[0] != 0 {
+        for (i, primary) in s.ui.iter().enumerate() {
+            let previous = (*registry).fallback(*primary);
+            // A shared reader face can already be the fallback; still remember it.
+            if reloaded || previous != ui.ids[i] {
+                ui.saved[i] = previous;
+                (*registry).set_fallback(*primary, ui.ids[i]);
+            }
+        }
+    }
+    xp_core::textm::set_preferred_fallbacks(ui.ids);
+    cleared
+}
+unsafe fn release_ui(owner: *const Owner, s: &Settings, ui: &mut UiFont) {
+    let registry = ptr::addr_of_mut!((*owner.cast_mut()).registry);
+    for (i, primary) in s.ui.iter().enumerate() {
+        if ui.ids[i] != 0 && (*registry).fallback(*primary) == ui.ids[i] {
+            let saved = ui.saved[i];
+            (*registry).set_fallback(
+                *primary,
+                if (*registry).contains(saved) {
+                    saved
+                } else {
+                    0
+                },
+            );
+        }
+    }
+    unload_ui(owner, ui.ids);
+    *ui = UiFont {
+        name: [0; 32],
+        ids: [0; 3],
+        saved: [0; 3],
+    };
+    xp_core::textm::set_preferred_fallbacks([0; 3]);
+}
+enum UiLoad {
+    Loaded([i32; 3]),
+    Skipped,
+    Failed,
+}
+/// Registry id of a UI face this catalog loaded itself.
+fn ui_id(points: u8) -> i32 {
+    control::variant_id(0x5549_464E, points)
+}
+unsafe fn unload_ui(owner: *const Owner, ids: [i32; 3]) {
+    for (id, points) in ids.into_iter().zip(control::UI_POINTS) {
+        // Other ids are reader faces, shared; they leave with the reader.
+        if id != 0 && id == ui_id(points) {
+            control(owner).unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), Some(id));
+        }
+    }
+}
+unsafe fn load_ui(owner: *const Owner, wanted: &CStr) -> UiLoad {
+    let Some(family) = catalog(owner).find(wanted) else {
+        log(Event::Missing, wanted, 0, 0, false);
+        return UiLoad::Failed;
+    };
+    // Vector families keep their faces in font_vector; UI fonts are .cpfont only.
+    if family.vector {
+        log(Event::Missing, wanted, 0, 0, false);
+        return UiLoad::Failed;
+    }
+    let mut ids = [0; 3];
+    for (i, points) in control::UI_POINTS.into_iter().enumerate() {
+        let shared = control(owner).get(wanted, points);
+        ids[i] = if shared != 0 {
+            shared
+        } else if family.nearest(points, true).is_none() {
+            0
+        } else if heap(true) < 48 * 1024 {
+            // Same gate as reader variants: low heap is not a broken family.
+            log(
+                Event::SkipVariant,
+                wanted,
+                u32::from(points),
+                heap(true),
+                false,
+            );
+            unload_ui(owner, ids);
+            return UiLoad::Skipped;
+        } else {
+            load(owner, family, points, ui_id(points), Mode::Variant)
+        };
+        if ids[i] == 0 {
+            log(Event::MissingUi, wanted, u32::from(points), 0, false);
+            unload_ui(owner, ids);
+            log(Event::Failed, wanted, 0, 0, false);
+            return UiLoad::Failed;
+        }
+    }
+    log(Event::Loaded, wanted, 0, 0, false);
+    UiLoad::Loaded(ids)
 }
 unsafe fn clear(owner: *const Owner, s: &Settings, t: &mut Continuation) -> Action {
     *s.family = 0;
@@ -877,14 +1024,14 @@ const _: () = {
         core::mem::size_of::<Settings>()
             == if cfg!(target_pointer_width = "32") {
                 if cfg!(any(test, feature = "app-test")) {
-                    88
+                    92
                 } else {
-                    24
+                    28
                 }
             } else if cfg!(any(test, feature = "app-test")) {
-                120
+                128
             } else {
-                32
+                40
             }
     );
 };

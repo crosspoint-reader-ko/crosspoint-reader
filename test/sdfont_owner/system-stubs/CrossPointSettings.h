@@ -3,6 +3,7 @@
 class CrossPointSettings {
  public:
   char sdFontFamilyName[64]{};
+  char uiFontFamilyName[32]{};
   uint8_t fontPointSize = 14;
   int (*sdFontIdResolver)(void*, const char*, uint8_t) = nullptr;
   void* sdFontResolverCtx = nullptr;

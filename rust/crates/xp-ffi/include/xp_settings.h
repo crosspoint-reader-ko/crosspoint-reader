@@ -178,6 +178,8 @@ typedef struct {
   size_t sd_capacity;
   uint8_t* dictionary;
   size_t dictionary_capacity;
+  uint8_t* ui_font;
+  size_t ui_capacity;
   bool (*plugins_installed)();
   XpStoreBytes (*language_code)(uint8_t);
   uint8_t (*language_from_code)(const uint8_t*);

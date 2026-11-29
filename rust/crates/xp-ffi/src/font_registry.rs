@@ -275,13 +275,13 @@ pub unsafe extern "C" fn xp_font_registry_source(
 const _: () = {
     let _: [u8; if cfg!(target_pointer_width = "32") {
         if cfg!(any(test, feature = "sd-font-catalog")) {
-            4336
+            4392
         } else {
             4316
         }
     } else {
         if cfg!(any(test, feature = "sd-font-catalog")) {
-            4968
+            5024
         } else {
             4928
         }
@@ -319,7 +319,10 @@ pub unsafe extern "C" fn xp_font_registry_init(
     crate::font_vector::initialize(out);
     ptr::addr_of_mut!((*out).intervals).write(xp_core::sdfont::parser::IntervalRegistry::new());
     #[cfg(any(test, feature = "sd-font-catalog"))]
-    ptr::addr_of_mut!((*out).catalog).write(crate::font_sd::catalog::State::new());
+    {
+        ptr::addr_of_mut!((*out).catalog).write(crate::font_sd::catalog::State::new());
+        xp_core::textm::set_preferred_fallbacks([0; 3]);
+    }
 }
 /// # Safety
 /// Owner is exclusive; no font/source/cache loan survives its destruction.

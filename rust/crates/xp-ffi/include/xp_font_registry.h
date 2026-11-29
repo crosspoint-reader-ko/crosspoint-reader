@@ -11,9 +11,9 @@ extern "C" {
 typedef struct {
 #ifdef XP_SD_FONT_CATALOG
 #if defined(BOARD_HAS_PSRAM) && !defined(XP_APP_TEST)
-  uintptr_t words[sizeof(void*) == 8 ? 686 : 1149];
+  uintptr_t words[sizeof(void*) == 8 ? 693 : 1163];
 #else
-  uintptr_t words[sizeof(void*) == 8 ? 621 : 1084];
+  uintptr_t words[sizeof(void*) == 8 ? 628 : 1098];
 #endif
 #else
   uintptr_t words[sizeof(void*) == 8 ? 616 : 1079];
@@ -183,6 +183,7 @@ typedef struct {
   XpSdCatalogView vector_family;
   size_t vector_index;
 #endif
+  char* ui_family;
 } XpSdSettings;
 typedef struct XpSdContinuation {
   const struct XpSdContinuation* address;

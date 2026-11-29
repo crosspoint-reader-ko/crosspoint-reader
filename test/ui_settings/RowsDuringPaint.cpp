@@ -24,7 +24,7 @@
 #endif
 
 namespace {
-enum class SettingAction : uint8_t {};
+enum class SettingAction : uint8_t { UiFont = XP_UI_SETTINGS_ACTION_UI_FONT };
 enum class SettingType { ENUM, ACTION };
 struct SettingInfo {
   StrId nameId;

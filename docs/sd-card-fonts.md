@@ -83,7 +83,28 @@ tab in File Transfer accepts `.cpfont` files only. Copy direct fonts to the SD
 card instead. To remove a loose font file, delete that file from the SD card.
 The Fonts page can delete families stored in subfolders.
 
+## Menu Fonts
+
+Choose a font under **Settings > Display > UI Font**, below **UI Theme**.
+A `.cpfont` family appears in the picker if it includes 8, 10, and 12 pt files.
+These sizes match the three menu font sizes. TTF, OTF, and TTC families are
+not offered. Most families in the font download list have only 12 to 18 pt, so
+they do not appear here. To use one of them, convert it with
+`--sizes 8,10,12` added (see [Converting Custom Fonts](#converting-custom-fonts)).
+
+The selected font is used for menus, library titles, and other interface text.
+If a line contains a character the selected font lacks but the built-in font
+has, that line uses the built-in font. Choose **Default** to restore the
+built-in menu fonts. If the family is removed from the SD card or cannot be
+loaded, the setting returns to **Default**.
+
+While a UI font is selected, menu text no longer falls back to your reading
+font. Choose a UI font that covers the scripts in your book titles and file
+names.
+
 ## Non-Latin Scripts Fallback in the User Interface
+
+With **UI Font** set to **Default**, the following applies.
 
 The built-in UI fonts are Latin-only, so by default the interface (book titles
 in the library, file names in the browser, list rows, headers) shows
