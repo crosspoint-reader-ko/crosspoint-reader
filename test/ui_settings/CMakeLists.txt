@@ -14,7 +14,7 @@ list(TRANSFORM SETTINGS_RENDER_SOURCES PREPEND "${REPO_ROOT}/test/text_golden/" 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_rebuild_methods.py ${REPO_ROOT}
     ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
-  DEPENDS settings_rebuild_methods.py ${REPO_ROOT}/src/activities/settings/SettingsActivity.cpp
+  DEPENDS settings_rebuild_methods.py ${REPO_ROOT}/src/activities/settings/SettingsActivity.h ${REPO_ROOT}/src/activities/settings/SettingsActivity.cpp
     ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp VERBATIM)
 add_executable(SettingsTarget SettingsTarget.cpp RowsDuringPaint.cpp ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
   ${SETTINGS_RENDER_SOURCES})
@@ -44,3 +44,9 @@ set_tests_properties(ui_settings_section_recovery PROPERTIES TIMEOUT 30)
 add_test(NAME ui_settings_subtitles COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_subtitles.py)
 
 add_test(NAME ui_settings_root_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_root_oracle.py)
+
+add_test(NAME ui_settings_archive COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/settings_section_wire/test_archive.py ${REPO_ROOT})
+add_test(NAME ui_settings_generation_pair COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/check_settings_generation.py ${CMAKE_BINARY_DIR})
+set_tests_properties(ui_settings_generation_pair PROPERTIES TIMEOUT 180)

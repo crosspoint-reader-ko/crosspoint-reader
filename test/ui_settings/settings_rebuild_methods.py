@@ -8,7 +8,11 @@ from extract import definition
 
 section = (root / "src/activities/settings/SettingsActivity.cpp").read_text()
 facade = (root / "src/activities/settings/SettingsUiActivity.cpp").read_text()
-parts = [definition(section, "void SettingsActivity::rebuildSettings("),
+header = (root / "src/activities/settings/SettingsActivity.h").read_text()
+row_at = definition(header, "const SettingsUiRow* rowAt(int i) const override")
+row_at = row_at.replace("rowAt(int i) const override", "SettingsActivity::rowAt(int i) const")
+parts = [row_at, definition(section, "MappedInputManager::Labels SettingsActivity::footerLabels("),
+         definition(section, "void SettingsActivity::rebuildSettings("),
          definition(section, "void SettingsActivity::render("),
          definition(section, "void SettingsActivity::rebuildRowItems("),
          definition(facade, "const char* SettingsUiActivity::text(")]

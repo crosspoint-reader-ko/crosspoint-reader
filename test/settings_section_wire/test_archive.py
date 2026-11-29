@@ -66,6 +66,23 @@ class Gates(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'independent board build pin'):
                 check_executable(p, p.name, other, 'rev', 'inputs', pins[index])
 
+    def test_c3_requires_linked_commit(self):
+        from pin_image import build_metadata
+        files = {'firmware.bin':'app','firmware.elf':'elf'}
+        (self.root/'panel-build.json').write_text(json.dumps({'source':'a'*40, 'firmware':files}))
+        (self.root/'firmware.elf').write_bytes(b'b'*40)
+        with self.assertRaisesRegex(ValueError,'linked Git revision'):
+            build_metadata(REPO,'c3','a'*40,self.root,files)
+
+    def test_strict_whole_run_counts(self):
+        from verify_runs import verify_pair
+        base = {'refreshes':23, 'activities':['Settings']*19}
+        with self.assertRaisesRegex(ValueError,'refresh count changed'):
+            verify_pair('x4pro-sections','release',None,None,{**base,'refreshes':24},base,[],[])
+        from unittest.mock import patch
+        with patch('verify_runs.wire_pair'), self.assertRaisesRegex(ValueError,'allocation sequence differs'):
+            verify_pair('clock','release',None,None,{}, {},[(1,16)],[(1,16)]*14)
+
     def test_missing_s3_build_receipt(self):
         from pin_image import build_metadata
         with self.assertRaisesRegex(ValueError,'missing build-time provenance'):

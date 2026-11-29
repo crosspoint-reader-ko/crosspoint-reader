@@ -56,6 +56,15 @@ int sectionFor(const SettingInfo&) { return XP_UI_SETTINGS_SECTION_DISPLAY; }
 bool showOnDevice(const SettingInfo&) { return true; }
 uint8_t capabilities() { return 0; }
 
+// Only the label mapping is a platform leaf. The row and footer come from the section owner.
+#define tr(id) #id
+struct MappedInputManager {
+  struct Labels {
+    const char* confirm;
+  };
+  Labels mapLabels(const char*, const char* confirm, const char*, const char*) const { return {confirm}; }
+};
+
 struct RenderLock {
   enum class Mode { Try };
   static inline std::mutex display;
@@ -85,9 +94,13 @@ struct SettingsUiActivity : RustActivityAdapter {
 struct SettingsActivity : SettingsUiActivity {
   std::atomic<bool> entryReady{true};
   int section = XP_UI_SETTINGS_SECTION_DISPLAY;
-  int renderer = 0, mappedInput = 0;
+  int renderer = 0;
+  MappedInputManager mappedInput;
+  int selectedIndex() const { return 0; }
+  int listCount() const { return static_cast<int>(settings.size()); }
+  MappedInputManager::Labels footerLabels() const;
   struct {
-    bool processRender(int, int) const { return false; }
+    bool processRender(int, const MappedInputManager&) const { return false; }
   } optionPopup;
   int generation = 0;
   bool checkBorrow = false;
@@ -119,9 +132,7 @@ struct SettingsActivity : SettingsUiActivity {
   void rebuildSettings();
   void rebuildRowItems();
   void render(RenderLock&&);
-  const SettingsUiRow* rowAt(int i) const override {
-    return i >= 0 && static_cast<size_t>(i) < rowItems_.size() ? &rowItems_[i] : nullptr;
-  }
+  const SettingsUiRow* rowAt(int i) const override;
   void prepareRows() override {
     for (size_t i = 0; i < settings.size(); ++i) {
       rowValues_[i] = settings[i].value;
@@ -171,6 +182,13 @@ void checkQueuedDraw() {
 void testRowsDuringPaint(GfxRenderer& renderer, HalDisplay& display) {
 #ifndef FBF_TEST_HISTORICAL_ROWS
   checkQueuedDraw();
+  // Keep every index valid in both generations while distinguishing their lengths and footer choices.
+  SettingsActivity prepared;
+  prepared.settings.push_back({StrId::STR_CLOCK, ""});
+  prepared.rowItems_.resize(2);
+  prepared.rowItems_.front().opensPicker = true;
+  assert(prepared.rowAt(1) == &prepared.rowItems_[1]);
+  assert(std::string_view(prepared.footerLabels().confirm) == "STR_SELECT");
 #endif
   SettingsActivity activity;
   activity.checkBorrow = std::getenv("FBF_TEST_ROW_BORROW") != nullptr;

@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-HOST = ROOT / "build/test"
+HOST = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "build/test"
 BASE = "3c2d128be1bcaa2b24922638e5b8c2b95f50e6df"
 OBJECT = "text_golden/CMakeFiles/ClockRolloverPixels.dir/ClockRolloverPixels.cpp.o"
 DRIVER = r"""
@@ -34,8 +34,8 @@ int main() {
 def validate_base(process):
     lines = process.stderr.splitlines()
     assertion = re.compile(r"(?=.*RowsDuringPaint\.cpp)(?=.*differences == 0)")
-    if (process.returncode != -signal.SIGABRT or len(lines) != 2 or
-            lines[0] != "Rebuild changed 150 bytes of the active settings frame" or not assertion.search(lines[1])):
+    if (process.returncode != -signal.SIGABRT or len(lines) < 2 or
+            lines[0] != "Rebuild changed 150 bytes of the active settings frame" or not assertion.search("\n".join(lines[1:]))):
         raise SystemExit("Expected the base pixel mismatch at the row-generation assertion")
 
 
@@ -60,7 +60,7 @@ def main():
             source = ROOT
             if label == "base":
                 source = folder
-                for name in ("SettingsActivity.cpp", "SettingsUiActivity.cpp"):
+                for name in ("SettingsActivity.cpp", "SettingsActivity.h", "SettingsUiActivity.cpp"):
                     path = Path("src/activities/settings") / name
                     (source / path).parent.mkdir(parents=True, exist_ok=True)
                     content = subprocess.check_output(["git", "show", f"{BASE}:{path}"], cwd=ROOT)

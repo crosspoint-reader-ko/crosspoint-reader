@@ -29,11 +29,13 @@ def build_metadata(repo, board, source, directory, files):
     data = read(meta)
     require(data['source'] == source and all(data['firmware'].get(k) == files[k]
             for k in ('firmware.bin','firmware.elf')), f'{board}: build manifest disagrees with source or image')
-    if board != 'c3':
+    elf = (directory/'firmware.elf').read_bytes()
+    if board == 'c3':
+        require(source.encode() in elf, 'c3: missing linked Git revision')
+    else:
         tree = subprocess.check_output(['git','-C',repo,'rev-parse','--verify',source+'^{tree}'],text=True).strip()
         require(data.get('board') == board and data.get('tree') == tree and data.get('sdk') == SDK,
                 f'{board}: wrong build board, tree or SDK')
-        elf = (directory/'firmware.elf').read_bytes()
         for marker in ('__fbf_tree_'+tree,'__fbf_board_'+board):
             require(b'\0'+marker.encode()+b'\0' in elf, f'{board}: missing linked build identity {marker}')
     return sha(meta)

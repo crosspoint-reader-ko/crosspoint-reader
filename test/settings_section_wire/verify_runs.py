@@ -1,5 +1,4 @@
 """Check raw captures against pre-capture image pins and the frozen unit base."""
-import gzip
 import hashlib
 import json
 from pathlib import PurePosixPath
@@ -187,27 +186,15 @@ def wire_pair(case, role, folder, base, row):
         reference.compare(first,second,trigger)
 
 
-def release_requests(case, base, original, candidate):
-    if case != 'clock' or original == candidate:
-        require(original == candidate, f'{case}: release allocation sequence differs')
-        return
-    with gzip.open(base/'requests.json.gz','rt') as f:
-        decoded = json.load(f)
-    require([(k,n) for k,n,_ in decoded] == original and original[:len(candidate)] == candidate and
-            len(original)-len(candidate)==13 and all(any(fn in stack for fn in ('sys_check_timeouts','netif_loop_output','nd6_tmr'))
-                for _,_,stack in decoded[len(candidate):]), 'clock: unexpected request difference')
-
-
 def verify_pair(case,role,folder,base,row,base_row,requests,original):
     if case in S3:
         require(row['activities'] == base_row['activities'] and len(row['activities'])==19,
                 f'{case}: changed Settings refresh order')
-        if case != 'x4pro-sections':
-            require(row['refreshes']==base_row['refreshes'], f'{case}: refresh count changed')
+        require(row['refreshes']==base_row['refreshes'], f'{case}: refresh count changed')
     else:
         wire_pair(case,role,folder,base,row)
     if role == 'release':
-        release_requests(case,base,original,requests)
+        require(original == requests, f'{case}: release allocation sequence differs')
         if case in ('x4','uc8279d'):
             delta=[100*(b/a-1) for a,b in zip(base_row['instructions'],row['instructions'],strict=True)]
             require(max(map(abs,delta))<0.1, f'{case}: instruction drift')

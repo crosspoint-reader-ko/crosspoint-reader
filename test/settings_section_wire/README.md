@@ -4,7 +4,7 @@ Use Python 3.11 or newer. Set REPO to the firmware checkout, TIP to the full cle
 
 ## Build pins
 
-For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partitions.bin and boot_app0.bin under STAGE/images/BOARD/ROLE. For S3, produce the build receipt and linked board/tree symbols with `python3 build_s3.py CLEAN_CHECKOUT BOARD NEW_OUTPUT`. The build also checks the SDK revision. Export its `panel-build.json` with the binaries. C3 uses its existing source-tagged build receipt. Record the image pin before starting its workload. Keep an independent copy of STAGE/pins and of the profile worker's frozen-base.json. If the build was relocated, pass the exact original emulator image path with --recorded-image. The original run records are read without accessing that path on the verification machine.
+For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partitions.bin and boot_app0.bin under STAGE/images/BOARD/ROLE. For S3, produce the build receipt and linked board/tree symbols with `python3 build_s3.py CLEAN_CHECKOUT BOARD NEW_OUTPUT`. The build also checks the SDK revision. Export its `panel-build.json` with the binaries. C3 uses its existing source-tagged build receipt. Record the image pin before starting its workload. Generate the reference pins from the build exports before capture, outside STAGE. Generate the stage pins separately from the files the emulator opens, using their actual recorded paths. If the build was relocated, pass the exact original emulator image path with --recorded-image. The original run records are read without accessing that path on the verification machine.
 
 ```sh
 python3 pin_image.py "$REPO" c3 release "$TIP" "$BUILD" "$STAGE/pins/c3/release.json" --cli "$CLI"
@@ -31,7 +31,7 @@ There are 56 required captures in 20 cases. The seven keys in paced-burst.txt ma
 
 Every release wire stream is compared directly with the corresponding base. The second release timed burst is also compared with the first independent base. Every paced diagnostic stream is compared directly with its base. The diagnostic guest-timed report includes both full stream sizes, equality, 1-based inclusive CS and refresh intervals, and the digests of differing refresh groups. It tests every possible single contiguous deletion in the base at both CS and refresh boundaries. An empty deletion list means a single omission cannot explain the difference. Independent wire comparisons always include the reset sequence with timestamps normalized by panel_reference.
 
-The S3 check reads each named PNG and all 19 Settings frame PNGs, the refresh activity order, and every heap request. It reports the activities before Settings. The original X4 Pro sections workload can differ during Home startup. The X4 Pro settled and Picco pairs must also agree on whole-run refresh count.
+The S3 check reads each named PNG and all 19 Settings frame PNGs, the refresh activity order, and every heap request. It reports the activities before Settings. All S3 pairs must agree on the whole-run refresh count, including startup. Every release pair must also match the full ordered allocation requests.
 
 ## Profiles
 
@@ -56,3 +56,5 @@ The frozen workload reference can be regenerated from the prior FBF-5 evidence w
 python3 freeze_workloads.py "$REPO" "$PRIOR" "$NEW_REFERENCE"
 cmp frozen-workloads.json "$NEW_REFERENCE"
 ```
+
+To regenerate all 56 captures and the nine profile pairs from an empty output directory, set `FBF5_BUNDLE` to the delivered round directory, `FBF_EVIDENCE` to the round containing the harness, and `FBF5_OUT` to an unused path. Run `bash test/settings_section_wire/reproduce.sh` from the pinned firmware checkout. The firmware images are inputs. The command rebuilds the profile binaries, records their identities before the draws, rechecks the firmware against the original build pins, and runs both package generation and verification.
