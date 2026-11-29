@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 from layout import CASES, S3, read, require
 from stage_run import stage
+from clock_window import return_address
+from s3_window import symbols as s3_symbols
 from verify_archive import frozen_workloads
 from verify_runs import images, inspect, machine_for, verify_pair
 
@@ -24,10 +26,13 @@ def main():
     board=machine_for(args.case) if args.case in S3 else 'c3'
     spec=frozen_workloads()[args.case]
     repo_specs=read(repo/'test/simple_screen_wire/cases.json')
-    row,requests=inspect(args.source,args.case,args.role,pins[board,args.role],spec,repo_specs)
+    def pc(role):
+        image=args.root/'images'/board/role/'firmware.elf'
+        return s3_symbols(image) if args.case in S3 else return_address(image) if args.case=='clock' else None
+    row,requests=inspect(args.source,args.case,args.role,pins[board,args.role],spec,repo_specs,pc(args.role))
     if args.role!='base':
         base=args.root/'runs'/args.case/'base'
-        base_row,original=inspect(base,args.case,'base',pins[board,'base'],spec,repo_specs)
+        base_row,original=inspect(base,args.case,'base',pins[board,'base'],spec,repo_specs,pc('base'))
         verify_pair(args.case,args.role,args.source,base,row,base_row,requests,original)
     stage(args.root,args.case,args.role,args.source)
     print(f"Admitted {args.case}/{args.role}, {row['refreshes']} refreshes and {row['requests']} requests")

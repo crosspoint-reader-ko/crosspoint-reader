@@ -49,6 +49,9 @@ with dest.open('x') as stream:
 PY
   done
 done
+for trial in 1 2 3; do
+  FBF5_CLOCK_REPEAT="$trial" python3 "$bundle/tools/capture.py" base clock
+done
 # Compare each stock/release pair under the same host load, including timer-driven allocations.
 for case_name in $(PYTHONPATH="$archive" python3 -c 'from layout import CASES; print(*CASES)'); do
   python3 "$bundle/tools/capture.py" base "$case_name" & base_job=$!

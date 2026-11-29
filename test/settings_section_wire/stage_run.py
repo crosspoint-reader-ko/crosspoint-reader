@@ -14,6 +14,8 @@ def stage(root, case, role, source):
     target = parent/role
     require(not target.exists(), f'{target}: capture already staged')
     required = ['heap.bin','heap.bin.done','emu/console.jsonl','emu/run.jsonl','emu/script.txt']
+    if case in ('clock','x4pro-sections','picco-sections'):
+        required.append('heap.bin.frames')
     if case in S3:
         required.append('emu/frames.json')
     else:

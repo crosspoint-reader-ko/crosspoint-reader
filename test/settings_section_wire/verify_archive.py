@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import sys
 from layout import BASE, read, require, sha
+from clock_window import return_address
+from s3_window import symbols as s3_symbols
 from verify_runs import images, verify_runs
 from verify_profiles import verify_profiles
 
@@ -39,7 +41,9 @@ def verify_all(a):
     pins = images(root/'images',a.pins,a.candidate,repo,a.cli)
     profile_pins = read(a.pins/'profile-builds.json')
     require(read(root/'pins/profile-builds.json') == profile_pins, 'delivered profile build pins differ')
-    runs = verify_runs(root/'runs',pins,specs,read(repo/'test/simple_screen_wire/cases.json'))
+    address_book = {(b,r): (return_address if b == 'c3' else s3_symbols)(root/'images'/b/r/'firmware.elf')
+                    for b,r in pins}
+    runs = verify_runs(root/'runs',pins,specs,read(repo/'test/simple_screen_wire/cases.json'),address_book)
     profiles = verify_profiles(root/'profiles',a.candidate,a.frozen_profiles or HERE/'frozen-profiles.json', profile_pins)
     for (board,role),pin in pins.items():
         require(read(root/'pins'/board/(role+'.json')) == pin, 'delivered build pin differs from independent pin')

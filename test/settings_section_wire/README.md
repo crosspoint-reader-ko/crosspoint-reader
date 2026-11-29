@@ -1,4 +1,4 @@
-# FBF-5 round-one archive checks
+# FBF-5 Settings archive checks
 
 Use Python 3.11 or newer. Set REPO to the firmware checkout, TIP to the full clean candidate Git SHA, CLI to the emulator CLI and STAGE to a new measurement directory. The tools use the checkout's panel_reference wire, heap, successful-script and flash checks and its simple_screen_wire band-index check. The paths in the commands below can be absolute or relative.
 
@@ -31,7 +31,9 @@ There are 56 required captures in 20 cases. The seven keys in paced-burst.txt ma
 
 Every release wire stream is compared directly with the corresponding base. The second release timed burst is also compared with the first independent base. Every paced diagnostic stream is compared directly with its base. The diagnostic guest-timed report includes both full stream sizes, equality, 1-based inclusive CS and refresh intervals, and the digests of differing refresh groups. It tests every possible single contiguous deletion in the base at both CS and refresh boundaries. An empty deletion list means a single omission cannot explain the difference. Independent wire comparisons always include the reset sequence with timestamps normalized by panel_reference.
 
-The S3 check reads each named PNG and all 19 Settings frame PNGs, the refresh activity order, and every heap request. It reports the activities before Settings. All S3 pairs must agree on the whole-run refresh count, including startup. Every release pair must also match the full ordered allocation requests.
+The S3 check reads every named PNG and all 19 Settings frames. For X4 Pro sections and Picco sections it waits for the completed Home redraw before issuing the first touch. A guest observer marks entry to the Settings activity. The verifier compares every Settings frame, its activity, and every allocation, free and reallocation from that entry onward. It records startup activities, refreshes, heap events and request counts separately for each role. The X4 Pro settled workload compares the complete refresh count and ordered requests from boot. All S3 traces must identify a direct successful reallocation using the old pointer recovered from the guest invocation stack, including when the callback runs on another core.
+
+Every release pair must match the full ordered allocation requests within its measurement window. Clock ends on the guest return from the last blocking display in the Wi-Fi selection checkpoint. The heap observer records every display return with the raw event count and running heap digest. The ELF supplies the return PC. The verifier checks all 20 markers, the final activity and the whole frozen wire. It compares every allocation, free and reallocation through the final return in order, including its kind and requested size. It records the full trace and counts subsequent events and requests for each role. Three further independent stock boots must reproduce the window exactly. Stage those complete raw captures under `clock-stock/{1,2,3}`. Every workload retains the complete raw trace. Clock alone uses a guest end checkpoint.
 
 ## Profiles
 
@@ -57,4 +59,4 @@ python3 freeze_workloads.py "$REPO" "$PRIOR" "$NEW_REFERENCE"
 cmp frozen-workloads.json "$NEW_REFERENCE"
 ```
 
-To regenerate all 56 captures and the nine profile pairs from an empty output directory, set `FBF5_BUNDLE` to the delivered round directory, `FBF_EVIDENCE` to the round containing the harness, and `FBF5_OUT` to an unused path. Run `bash test/settings_section_wire/reproduce.sh` from the pinned firmware checkout. The firmware images are inputs. The command rebuilds the profile binaries, records their identities before the draws, rechecks the firmware against the original build pins, and runs both package generation and verification.
+To regenerate all 56 workload captures, three stock Clock controls and the nine profile pairs from an empty output directory, set `FBF5_BUNDLE` to the delivered round directory, `FBF_EVIDENCE` to the round containing the harness, and `FBF5_OUT` to an unused path. Run `bash test/settings_section_wire/reproduce.sh` from the pinned firmware checkout. The firmware images are inputs. The command rebuilds the profile binaries, records their identities before the draws, rechecks the firmware against the original build pins, and runs both package generation and verification.

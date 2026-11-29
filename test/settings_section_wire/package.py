@@ -18,11 +18,11 @@ if __name__=='__main__':
     dest.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         built=Path(tmp)/'package'
-        for name in ('runs','images','profiles','pins'):
+        for name in ('runs','images','profiles','pins','clock-stock'):
             copytree(src/name,built/name)
         tools={'admit_run.py','stage_run.py','verify_archive.py','verify_committed.py','verify_runs.py','verify_profiles.py',
                'freeze_workloads.py','frozen-workloads.json','layout.py','pin_image.py','package.py','paced-burst.txt',
-               'test_archive.py','README.md','frozen-profiles.json','build_s3.py','collect_profile_pins.py'}
+               'test_archive.py','README.md','frozen-profiles.json','clock_window.py','s3_window.py','build_s3.py','collect_profile_pins.py'}
         copytree(HERE,built/'tools',ignore=lambda d,n: set(n)-tools)
         require({p.name for p in (built/'tools').iterdir()} == tools,'missing portable verifier component')
         a.root=built

@@ -78,7 +78,7 @@ class Gates(unittest.TestCase):
         from verify_runs import verify_pair
         base = {'refreshes':23, 'activities':['Settings']*19}
         with self.assertRaisesRegex(ValueError,'refresh count changed'):
-            verify_pair('x4pro-sections','release',None,None,{**base,'refreshes':24},base,[],[])
+            verify_pair('x4pro-settled','release',None,None,{**base,'refreshes':24},base,[],[])
         from unittest.mock import patch
         with patch('verify_runs.wire_pair'), self.assertRaisesRegex(ValueError,'allocation sequence differs'):
             verify_pair('clock','release',None,None,{}, {},[(1,16)],[(1,16)]*14)
@@ -165,6 +165,43 @@ class Gates(unittest.TestCase):
                 wire_pair(case,'release',self.root/'release',self.root/'base',{})
         with self.assertRaisesRegex(ValueError,'first difference'):
             wire_pair('paced-burst','compare',self.root/'compare',self.root/'base',{})
+
+    def test_scoped_s3_window_requires_guest_pacing_and_all_settings_frames(self):
+        from s3_window import original_script
+        from verify_runs import verify_pair
+        with self.assertRaisesRegex(ValueError, 'guest Home redraw'):
+            original_script(b'timeout:90\nready\nshot:home\n')
+        row = {'activities': ['SettingsList']*19, 'settings_window': {'refreshes': 19}}
+        short = {**row,'settings_window': {'refreshes': 18}}
+        with self.assertRaisesRegex(ValueError, 'Settings refresh count'):
+            verify_pair('picco-sections','release',None,None,short,row,[],[])
+        with self.assertRaisesRegex(ValueError, 'allocation sequence'):
+            verify_pair('x4pro-sections','release',None,None,row,row,[(1,4)],[(1,8)])
+
+    def test_s3_realloc_completion_cannot_be_labeled_malloc(self):
+        from s3_window import check_realloc
+        # The same invocation migrated between entry and the allocator completion callback.
+        bad = (498,1,0x3fced008,688,0,123,(0x40389e04,))
+        bounds=(0x40389da4,0x40389e0e)
+        with self.assertRaisesRegex(ValueError, 'realloc completion mislabeled'):
+            check_realloc([bad],bounds)
+        check_realloc([(498,3,0x3fced008,688,0x3fced008,123,bad[-1])],bounds)
+
+    def test_clock_event_boundary(self):
+        from clock_window import EVENT, split
+        rows = [(1,1,32,16,0,10,()), (2,2,32,0,0,11,()), (3,1,68,24,0,12,())]
+        digest=hashlib.sha256(b'HTRC\x02\0\0\0')
+        for _,kind,ptr,size,old,stamp,stack in rows[:2]:
+            digest.update(EVENT.pack(kind,len(stack),ptr,size,old,stamp))
+        lines=['HTRC-DISPLAY-RETURN-1 1000',*[f'{i} 2 {digest.hexdigest()}' for i in range(1,21)]]
+        self.assertEqual(split(rows,lines,0x1000,20),[(1,16),(2,0)])
+        self.assertEqual(split(rows[:-1],lines,0x1000,20),[(1,16),(2,0)])
+        with self.assertRaisesRegex(ValueError,'prefix differs'):
+            split([(1,1,32,17,0,10,()),*rows[1:]],lines,0x1000,20)
+        with self.assertRaisesRegex(ValueError,'markers'):
+            split(rows,lines[:-1],0x1000,20)
+        with self.assertRaisesRegex(ValueError,'markers'):
+            split(rows,lines,0x1004,20)
 
     def test_timed_interval_witness(self):
         a,b,c,d=map(frame,'ABCD')

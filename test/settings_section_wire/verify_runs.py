@@ -1,5 +1,7 @@
 """Check raw captures against pre-capture image pins and the frozen unit base."""
 import hashlib
+import clock_window
+import s3_window
 import json
 from pathlib import PurePosixPath
 import re
@@ -70,11 +72,13 @@ def boot(start, pin, case):
             f'{case}: wrong guest clock')
 
 
-def script(folder, spec):
+def script(folder, spec, case=None):
     emu = folder/'emu/script.txt'
-    require(sha(emu) == spec['script'], f'{folder}: wrong workload script')
+    data = emu.read_bytes()
+    frozen = s3_window.original_script(data) if case in s3_window.PACED else data
+    require(hashlib.sha256(frozen).hexdigest() == spec['script'], f'{folder}: wrong workload script')
     if (folder/'steps.txt').exists():
-        require(sha(folder/'steps.txt') == spec['script'], f'{folder}: source script differs')
+        require((folder/'steps.txt').read_bytes() == data, f'{folder}: source script differs')
     return emu
 
 
@@ -130,11 +134,11 @@ def comparison_indices(case, n, specs):
     return [1,*range(6,n+1)]
 
 
-def inspect(folder, case, role, pin, spec, repo_specs):
+def inspect(folder, case, role, pin, spec, repo_specs, checkpoints_pc=None):
     import reference, run, verify
     emu = folder/'emu'
     events = run.records(emu/'run.jsonl')
-    run.validate_steps(events, script(folder,spec), emu)
+    run.validate_steps(events, script(folder,spec,case), emu)
     boot(events[0], pin, case)
     console = run.records(emu/'console.jsonl')
     shots = checkpoints(events,console,emu,run)
@@ -167,10 +171,20 @@ def inspect(folder, case, role, pin, spec, repo_specs):
         row['instructions'] = [int(s.split()[4]) for s in (folder/'spans.txt').read_text().splitlines()
                                if s.split()[1]=='display']
         require(len(row['instructions'])==n, f'{folder}: missing instruction spans')
-    requests = [(k,size) for _,k,_,size,*_ in reference.heap_records(folder/'heap.bin',resets,True) if k in (1,3)]
+    records = reference.heap_records(folder/'heap.bin',resets,True)
+    operations = None
+    if case == 'clock' or case in S3:
+        records = list(records)
+        if case == 'clock':
+            row['clock_window'], operations = clock_window.measure(folder, records, console, events[0], checkpoints_pc)
+        else:
+            s3_window.check_realloc(records, checkpoints_pc['realloc'])
+            if case in s3_window.PACED:
+                row['settings_window'], operations = s3_window.measure(folder, records, checkpoints_pc, console, events, row)
+    requests = [(k,size) for _,k,_,size,*_ in records if k in (1,3)]
     require(requests, f'{folder}: empty request trace')
     row.update(requests=len(requests), request_sha256=hashlib.sha256(json.dumps(requests).encode()).hexdigest())
-    return row,requests
+    return row,operations if operations is not None else requests
 
 
 def wire_pair(case, role, folder, base, row):
@@ -190,7 +204,11 @@ def verify_pair(case,role,folder,base,row,base_row,requests,original):
     if case in S3:
         require(row['activities'] == base_row['activities'] and len(row['activities'])==19,
                 f'{case}: changed Settings refresh order')
-        require(row['refreshes']==base_row['refreshes'], f'{case}: refresh count changed')
+        if case in s3_window.PACED:
+            require(row['settings_window']['refreshes'] == base_row['settings_window']['refreshes'] == 19,
+                    f'{case}: Settings refresh count changed')
+        else:
+            require(row['refreshes']==base_row['refreshes'], f'{case}: refresh count changed')
     else:
         wire_pair(case,role,folder,base,row)
     if role == 'release':
@@ -201,7 +219,12 @@ def verify_pair(case,role,folder,base,row,base_row,requests,original):
             row['instruction_delta_percent'] = delta
 
 
-def verify_runs(root, pins, specs, repo_specs):
+def read_start(folder):
+    # The observer writes this start stamp independently for every emulator invocation.
+    return int((folder/'heap.bin.done').read_text().split()[3])
+
+
+def verify_runs(root, pins, specs, repo_specs, address_book=None):
     import reference
     inventory(directories(root),CASES,root)
     inventory(specs, CASES, 'frozen workload inventory')
@@ -213,7 +236,24 @@ def verify_runs(root, pins, specs, repo_specs):
         print(case,flush=True)
         rows = {}
         for role in roles:
-            row, requests = inspect(d/role,case,role,pins[board,role],specs[case],repo_specs)
+            row, requests = inspect(d/role,case,role,pins[board,role],specs[case],repo_specs,
+                                    address_book[board,role] if case == 'clock' or case in S3 else None)
+            if case == 'clock' and role == 'base':
+                controls = root.parent/'clock-stock'
+                inventory(directories(controls), {'1','2','3'}, controls)
+                observed = []
+                paths = [d/role]
+                for trial in ('1','2','3'):
+                    folder = controls/trial
+                    require(all(not (folder/'heap.bin').samefile(other/'heap.bin') for other in paths),
+                            'Clock stock control reused a heap trace')
+                    control, ops = inspect(folder,case,role,pins[board,role],specs[case],repo_specs,address_book[board,role])
+                    start = read_start(folder)
+                    require(start not in [read_start(other) for other in paths], 'Clock stock control reused a boot')
+                    require(ops == requests, f'Clock stock {trial}: guest-event sequence differs')
+                    observed.append(control['clock_window'])
+                    paths.append(folder)
+                row['stock_controls'] = observed
             rows[role] = row
             if role == 'base':
                 original = requests
