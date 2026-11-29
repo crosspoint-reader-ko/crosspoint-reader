@@ -164,7 +164,6 @@ int main(int argc, char** argv) {
     }
     check(text, int(random32() % 5) - 2, int(random32() % 70) - 3, run % 128 == 0);
   }
-  std::cout << "PASS " << cases << " cases (" << corpusCases
-            << " corpus/boundary, " << runs << " fuzz), exhaustive classes/mirrors/marks; workspace "
-            << xp_bidi_workspace_size() << " bytes\n";
+  std::cout << "PASS " << cases << " cases (" << corpusCases << " corpus/boundary, " << runs
+            << " fuzz), exhaustive classes/mirrors/marks; workspace " << xp_bidi_workspace_size() << " bytes\n";
 }
