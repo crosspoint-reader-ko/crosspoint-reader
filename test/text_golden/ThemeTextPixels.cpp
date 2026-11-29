@@ -28,6 +28,15 @@ void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
 
+static bool measureWrappedHeader = false;
+void testWrappedHeader(const fui::DrawTarget& target) {
+  if (!measureWrappedHeader) return;
+  fui::TextStyle style{};
+  style.maxLines = 3;
+  const auto size = fui::measureWrappedText(target, "One two three four", style, 42);
+  assert(size.width > 0 && size.height > target.lineHeight(style.font));
+}
+
 static void compareProfile(TextProfile profile, bool measureResidentHeader = false) {
   HalDisplay panel;
   panel.profileWidth = profile.width;
@@ -137,6 +146,11 @@ int profileFontPixels(const char* profile, const char* backend, const char* path
 int main(int argc, char** argv) {
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);
   if (argc == 2) {
+    if (!strcmp(argv[1], "wrapped-header")) {
+      measureWrappedHeader = true;
+      visitTextProfiles([](TextProfile profile) { compareProfile(profile); });
+      return 0;
+    }
     if (!strcmp(argv[1], "resident-header")) {
       visitTextProfiles([](TextProfile profile) { compareProfile(profile, true); });
       return 0;

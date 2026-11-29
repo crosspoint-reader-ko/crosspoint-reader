@@ -11,9 +11,17 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(FONT_SDK ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont)
 file(GLOB FT_SOURCES ${FONT_SDK}/src/freetype/*.c)
 set(INSTRUMENTED ${CMAKE_CURRENT_BINARY_DIR}/instrumented)
-add_custom_command(OUTPUT ${INSTRUMENTED}/EpdFont.cpp ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
+# Components include the core by relative path, so keep the SDK header tree together.
+set(UI_HEADERS ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/include)
+set(OBSERVED_UI ${INSTRUMENTED}/freeink-ui)
+file(GLOB_RECURSE ui_headers CONFIGURE_DEPENDS RELATIVE ${UI_HEADERS} ${UI_HEADERS}/*.h)
+list(REMOVE_ITEM ui_headers FreeInkUICore.h)
+foreach(header IN LISTS ui_headers)
+  configure_file(${UI_HEADERS}/${header} ${OBSERVED_UI}/${header} COPYONLY)
+endforeach()
+add_custom_command(OUTPUT ${OBSERVED_UI}/FreeInkUICore.h ${INSTRUMENTED}/PreparedHeader.cpp ${INSTRUMENTED}/EpdFont.cpp ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/instrument.py ${REPO_ROOT} ${INSTRUMENTED}
-  DEPENDS instrument.py ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
+  DEPENDS instrument.py ${UI_HEADERS}/FreeInkUICore.h ${REPO_ROOT}/src/components/PreparedHeader.cpp ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
   VERBATIM)
 add_executable(TextGolden TextGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
 
@@ -51,7 +59,7 @@ add_executable(UiSceneTarget UiSceneTarget.cpp ../boot_ui/CrashBands.cpp ${TEXT_
   ${INSTRUMENTED}/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 target_include_directories(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,INCLUDE_DIRECTORIES>
-  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/include)
+  ${OBSERVED_UI})
 target_compile_definitions(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(UiSceneTarget PRIVATE $<TARGET_PROPERTY:TextGolden,LINK_OPTIONS>)
@@ -103,13 +111,13 @@ target_include_directories(TextBoardProfiles PRIVATE ${REPO_ROOT}/freeink-sdk/li
   ${REPO_ROOT}/test/display_trace/stubs ${REPO_ROOT}/test/display_trace)
 target_compile_definitions(TextBoardProfiles PRIVATE FREEINK_DEVICE_X3=1)
 add_executable(ThemeTextPixels ThemeTextPixels.cpp ProfileFontPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
-  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${INSTRUMENTED}/PreparedHeader.cpp
   ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 target_compile_definitions(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>
   TEST_THEME_PROFILES TEST_DISPLAY_WIDTH=800 TEST_DISPLAY_HEIGHT=552 XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
 target_include_directories(ThemeTextPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
-  $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
+  $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES> ${REPO_ROOT}/src/components)
 target_compile_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles)

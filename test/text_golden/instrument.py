@@ -11,6 +11,23 @@ source = '#ifndef XP_FFI_HOST_FAULT_INJECTION\n#define XP_FFI_HOST_FAULT_INJECTI
 source = source.replace('#include "GfxRenderer.h"', '#include "GfxRenderer.h"\n#include "Trace.h"')
 compare = '#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE\n'
 source = compare + '#include "ScreenHeap.h"\n#endif\n' + source
+# Observe wrapped layout even if the target answers every query from saved metrics.
+core = (root / 'freeink-sdk/libs/ui/FreeInkUI/include/FreeInkUICore.h').read_text()
+layout = 'const TextStyle style, Emit &&emit) {'
+assert core.count(layout) == 1
+core = core.replace(layout, layout + '\n' + compare + '  ::screenHeap::measured("SDK layoutText");\n#endif')
+sdk = out / 'freeink-ui'
+sdk.mkdir(exist_ok=True)
+(sdk / 'FreeInkUICore.h').write_text(compare + '#include "ScreenHeap.h"\n#endif\n' + core)
+
+# ThemeTextPixels can exercise wrapped measurement on the production header's frame.
+header_paint = (root / 'src/components/PreparedHeader.cpp').read_text()
+anchor = '  fui::header(frame, band, props);'
+assert header_paint.count(anchor) == 1
+header_paint = header_paint.replace(anchor, '  testWrappedHeader(frame.target());\n' + anchor)
+(out / 'PreparedHeader.cpp').write_text(header_paint.replace('namespace fui = freeink::ui;',
+    'namespace fui = freeink::ui;\nvoid testWrappedHeader(const fui::DrawTarget& target);'))
+
 # Observe the public metrics at entry so even a cache hit or an empty label counts.
 import re
 for name in ('getTextWidth', 'getTextHeight', 'getLineHeight', 'getFontAscenderSize', 'getTextAdvanceX',

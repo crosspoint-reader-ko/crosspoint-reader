@@ -26,6 +26,13 @@ def audit(root, generated):
     if operations != metrics | painting:
         raise ValueError("review new SDK DrawTarget operations for band measurement")
 
+    # SDK wrapped measurement performs layout even when every primitive is cached.
+    core = (generated / "freeink-ui/FreeInkUICore.h").read_text()
+    layout = core.split("inline void layoutText(", 1)[1].split("if (", 1)[0]
+    wrapped = core.split("inline Size measureWrappedText(", 1)[1].split("\n}", 1)[0]
+    if '::screenHeap::measured("SDK layoutText");' not in layout or "layoutText(target," not in wrapped:
+        raise ValueError("unobserved SDK layoutText or measureWrappedText")
+
     gfx = (root / "lib/GfxRenderer/GfxRenderer.h").read_text()
     public_text = gfx.split("  int getTextWidth(", 1)[1].split("  int getTextHeight(", 1)[0]
     methods = set(re.findall(r"^  [\w:<>]+ (\w+)\(", public_text, re.M)) | {"getTextWidth", "getTextHeight"}
