@@ -151,6 +151,8 @@ impl EpubSession {
             unsafe { (hook.note)(hook.context, u8::from(forward), u8::from(succeeded)) };
         }
         self.model(|state| state.base.session.note(forward, succeeded));
+        // Manual, automatic and remote turns all keep the reading timer awake.
+        self.note_reading_input();
     }
 
     pub(super) fn snapshot_session(&self) -> SessionAccounting {

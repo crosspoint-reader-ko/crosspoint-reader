@@ -14,13 +14,13 @@ pub(crate) struct Flags {
 }
 
 pub(crate) struct Items {
-    actions: [Action; 19],
+    actions: [Action; 20],
     count: u8,
 }
 impl Items {
     pub(crate) fn new(flags: Flags) -> Self {
         let mut items = Self {
-            actions: [Action::Chapter; 19],
+            actions: [Action::Chapter; 20],
             count: 0,
         };
         for (present, action) in [
@@ -41,6 +41,7 @@ impl Items {
             (true, Action::Qr),
             (true, Action::Home),
             (flags.sync, Action::Sync),
+            (true, Action::ResetReadingTime),
             (true, Action::DeleteCache),
             (true, Action::Text),
         ] {
@@ -91,6 +92,7 @@ impl Items {
             Action::Sync => ids::STR_SYNC_PROGRESS,
             Action::DeleteCache => ids::STR_DELETE_CACHE,
             Action::Dictionary => ids::STR_LOOKUP,
+            Action::ResetReadingTime => ids::STR_RESET_READING_TIMER,
         })
     }
 }

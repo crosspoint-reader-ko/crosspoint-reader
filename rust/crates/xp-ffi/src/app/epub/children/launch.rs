@@ -74,6 +74,8 @@ impl EpubSession {
             }
             let translated =
                 |id| unsafe { self.resources.translate(id).bytes().unwrap_or_default() };
+            let mut time = [0; 12];
+            let time = xp_ui::reader::reading_timer::format(self.reading_seconds(), &mut time);
             let mut progress = Text::default();
             let chapter = args.pages > 0;
             progress
@@ -106,6 +108,10 @@ impl EpubSession {
                     },
                     unsafe { percent.wire().bytes() }?,
                     if known_percent { b"%" } else { b"" },
+                    b"  |  ",
+                    translated(ids::STR_READING_TIME),
+                    b": ",
+                    time,
                 ])
                 .ok()?;
             let items = self.reader_menu_items(

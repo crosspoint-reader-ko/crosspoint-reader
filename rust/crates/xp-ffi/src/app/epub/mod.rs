@@ -45,6 +45,7 @@ mod progress_mapping;
 mod progress_native;
 mod projection;
 mod read_folder;
+mod reading_time;
 mod recovery;
 mod rejected_input;
 mod render;

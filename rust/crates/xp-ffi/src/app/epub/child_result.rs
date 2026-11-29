@@ -45,6 +45,7 @@ impl EpubSession {
 
     pub(in crate::app) fn deliver_reader_child(&self, result: ReaderChildResult) {
         let intent = self.model(|state| core::mem::take(&mut state.child));
+        self.note_reading_input();
         match (intent, result) {
             (
                 ChildIntent::Menu,
@@ -146,6 +147,7 @@ impl EpubSession {
     #[inline(never)]
     pub(in crate::app) unsafe fn child_result(&self, result: Option<&app_abi::XpAppResultView>) {
         let intent = self.model(|state| core::mem::take(&mut state.child));
+        self.note_reading_input();
         let cancelled = result.is_none_or(|result| result.cancelled != 0);
         match intent {
             ChildIntent::None => {}

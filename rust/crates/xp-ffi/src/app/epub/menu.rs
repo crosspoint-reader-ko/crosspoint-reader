@@ -22,6 +22,7 @@ impl EpubSession {
             return;
         }
         self.model(|state| state.manual_turn = 0);
+        self.note_reading_input();
         if self.uses_toolbar_menu()
             && !(self.model(|state| state.partial_start_failed && state.facts.section.is_none()))
         {
@@ -268,6 +269,7 @@ impl EpubSession {
             }
             x if x == Action::ViewClippings as i32 => self.open_clippings(),
             x if x == Action::ToggleBookmark as i32 => self.add_bookmark(),
+            x if x == Action::ResetReadingTime as i32 => self.reset_reading_time(),
             _ => {}
         }
     }

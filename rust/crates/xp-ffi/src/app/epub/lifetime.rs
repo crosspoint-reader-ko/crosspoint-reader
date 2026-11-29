@@ -181,6 +181,7 @@ impl EpubSession {
                 );
             });
         }
+        self.start_reading_time(access);
         true
     }
 

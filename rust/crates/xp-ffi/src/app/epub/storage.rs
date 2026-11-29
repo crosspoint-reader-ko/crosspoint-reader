@@ -23,7 +23,7 @@ impl File<'_> {
         }
     }
 
-    fn write(&self, bytes: &[u8]) -> u32 {
+    pub(super) fn write(&self, bytes: &[u8]) -> u32 {
         unsafe {
             (self.access.owner.leaves.file_write)(
                 self.handle.as_ptr(),

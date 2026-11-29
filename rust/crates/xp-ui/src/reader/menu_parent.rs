@@ -145,6 +145,7 @@ pub enum Action {
     Sync = 16,
     DeleteCache = 17,
     Dictionary = 18,
+    ResetReadingTime = 19,
 }
 
 #[repr(C)]
@@ -631,6 +632,7 @@ const _: () = {
     assert!(Action::Sync as u8 == 16);
     assert!(Action::DeleteCache as u8 == 17);
     assert!(Action::Dictionary as u8 == 18);
+    assert!(Action::ResetReadingTime as u8 == 19);
 };
 
 #[cfg(test)]

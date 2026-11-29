@@ -926,7 +926,11 @@ impl Services<Owner> for App {
     }
     fn prepare_sleep(&self, target: Target) {
         match target {
-            Target::Epub(epub) => unsafe { epub.as_ref() }.flush_session(),
+            Target::Epub(epub) => {
+                let epub = unsafe { epub.as_ref() };
+                epub.flush_session();
+                epub.flush_reading_time();
+            }
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                 (self.legacy.prepare_sleep)(target.as_ptr())
             },

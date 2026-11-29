@@ -32,7 +32,7 @@ pub const FRONTLIGHT: i32 = 4;
 pub const BLUETOOTH: i32 = 5;
 pub const AUTO_TURN: i32 = 7;
 pub const ORIENTATION: i32 = 8;
-pub const LAST_ACTION: i32 = 18;
+pub const LAST_ACTION: i32 = 19;
 impl State {
     pub fn new(orientation: u8) -> Self {
         Self {
@@ -91,7 +91,7 @@ const _: () = {
             && BLUETOOTH == 5
             && AUTO_TURN == 7
             && ORIENTATION == 8
-            && LAST_ACTION == 18
+            && LAST_ACTION == 19
     );
     assert!(Effect::None as u8 == 0);
     assert!(Effect::ShowOrientation as u8 == 1);

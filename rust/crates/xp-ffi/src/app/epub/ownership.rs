@@ -91,6 +91,7 @@ impl EpubSession {
     #[inline(never)]
     pub(in crate::app) unsafe fn exit_owned(&self) {
         let access = self.borrowed_resources();
+        self.stop_reading_time(&access);
         self.exit(&access);
         self.teardown_book(&access);
         self.model(|state| state.ready = false);

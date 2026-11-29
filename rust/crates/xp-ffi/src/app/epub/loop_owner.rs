@@ -80,6 +80,7 @@ impl EpubSession {
     // Other activities must not pay for the EPUB loop frame.
     #[inline(never)]
     pub(in crate::app) fn loop_reader(&self) {
+        self.tick_reading_time();
         if self.try_idle_loop() || self.consume_rejected_input() {
             return;
         }

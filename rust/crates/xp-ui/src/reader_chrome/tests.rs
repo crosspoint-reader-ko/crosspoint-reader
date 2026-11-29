@@ -1023,7 +1023,7 @@ fn menu_invalid_requests_are_cancelled_noops() {
         reserved: [0; 2],
     };
     let before = state;
-    for action in [-1, 19, i32::MIN, i32::MAX] {
+    for action in [-1, 20, i32::MIN, i32::MAX] {
         let r = unsafe { xp_ui_reader_menu_activate(&state, action) };
         assert_eq!(r.effect, 0);
         assert_eq!(r.cancelled, 1);

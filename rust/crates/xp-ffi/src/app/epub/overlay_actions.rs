@@ -168,11 +168,19 @@ impl EpubSession {
             return (actions, usize::from(count));
         }
         let items = self.reader_menu_items(footnotes, bookmarks, clippings);
+        // Chapter is never a More row. Reading time lives in the list menu only, which keeps
+        // More rows within 19 and in the native order.
         let mut actions = [0; 19];
-        for (slot, action) in actions.iter_mut().zip(items.actions()) {
-            *slot = *action as u8;
+        let mut count = 0;
+        for action in items
+            .actions()
+            .iter()
+            .filter(|a| !matches!(a, Action::Chapter | Action::ResetReadingTime))
+        {
+            actions[count] = *action as u8;
+            count += 1;
         }
-        (actions, items.actions().len())
+        (actions, count)
     }
 
     pub(super) fn open_overlay(&self, target: Overlay) {

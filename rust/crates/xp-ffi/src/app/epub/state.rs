@@ -182,6 +182,7 @@ pub(super) struct State {
     pub(super) selected_menu_action: Option<xp_ui::reader::menu_parent::Action>,
     pub(super) popup: PopupIntent,
     pub(super) scene_gate: SceneGate,
+    pub(super) reading_timer: xp_ui::reader::reading_timer::ReadingTimer,
 }
 
 impl State {

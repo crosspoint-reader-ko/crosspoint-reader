@@ -33,6 +33,7 @@ fn all_menu_presence_combinations_preserve_the_native_order() {
             (true, Action::Qr),
             (true, Action::Home),
             (flags.sync, Action::Sync),
+            (true, Action::ResetReadingTime),
             (true, Action::DeleteCache),
             (true, Action::Text),
         ] {
