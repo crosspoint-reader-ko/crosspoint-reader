@@ -226,8 +226,9 @@ pub(super) unsafe fn render_plan<R: Resources>(
         prepare: prepare != 0,
         current: 0,
     };
+    let engine = Engine::new(*provider);
     let mut renderer = Renderer {
-        engine: Engine::new(*provider),
+        engine: &engine,
         provider: &*provider,
         services: &*services,
         paint,
