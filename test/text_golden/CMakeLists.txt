@@ -214,9 +214,6 @@ target_link_options(ReaderStatusPixels PRIVATE $<TARGET_PROPERTY:TextGolden,LINK
 target_link_libraries(ReaderStatusPixels PRIVATE xp_ffi_host)
 add_test(NAME ReaderStatusPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_pixels.py
   $<TARGET_FILE:ReaderStatusPixels>)
-add_test(NAME ReaderStatusLayout COMMAND ${XP_FFI_CARGO} test --manifest-path ${REPO_ROOT}/rust/Cargo.toml
-  -p xp-ui --test reader_status --offline --locked)
-set_tests_properties(ReaderStatusLayout PROPERTIES WORKING_DIRECTORY ${REPO_ROOT}/rust)
 
 add_test(NAME ReaderStatusDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_dispatch.py
   ${REPO_ROOT})

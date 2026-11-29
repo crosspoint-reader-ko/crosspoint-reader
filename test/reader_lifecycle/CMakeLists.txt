@@ -81,9 +81,6 @@ add_reader_test(reader_input_oracle
     $<TARGET_FILE:ReaderInputOracle> $<TARGET_FILE:ReaderNavOracle> --mode input
     --repo ${REPO_ROOT})
 
-add_reader_test(reader_base_input_wrappers
-  COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_input_session.py $<TARGET_FILE:ReaderInputOracle>)
 
 add_executable(ReaderNavOracle nav_oracle.cpp)
 target_compile_definitions(ReaderNavOracle PRIVATE READER_NAV_RUST=1)

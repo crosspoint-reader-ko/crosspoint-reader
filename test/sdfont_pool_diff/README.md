@@ -78,5 +78,5 @@ the observer. `--save` keeps both raw traces and per-case move records.
 
 Historical OOM positions use the logical IDs, so added move requests cannot shift
 them. Each successful baseline move also gets its own failure replay against the
-reference baseline. `SdFontResidentGrowth` separately exercises the production
+reference baseline. The growth cases in `HalContract.sd_rust_slots` separately exercise the production
 owner with a populated advance table and all combinations of failed moves.

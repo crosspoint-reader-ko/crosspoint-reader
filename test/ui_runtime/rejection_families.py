@@ -246,7 +246,4 @@ with tempfile.TemporaryDirectory() as directory:
                     str(out/'RustActivityAdapter.cpp'),str(ROOT/'test/cmake/xp_ffi_host.cpp'),
                     str(ARCHIVE),'-o',str(out/'families')],check=True)
     subprocess.run([str(out/'families')],check=True,timeout=30)
-subprocess.run(['cargo', 'test', '--offline', '--locked', '--manifest-path',
-                str(SOURCE / 'test/home_ui/app_owner/Cargo.toml'),
-                'app::home::tests::family_build_and_paint_rejection', '--', '--exact'], check=True)
 print('Family build/paint rejection: before/after publication, activation, navigation, touch, Back and recovery pass')

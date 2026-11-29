@@ -57,14 +57,21 @@ if(TARGET ReaderPageTransfer)
     else()
       string(REPLACE ",reader-strips" "" features "${features}")
     endif()
-    set(archive ${CMAKE_CURRENT_BINARY_DIR}/full-${mode}/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
-    # Cargo tracks the Rust workspace, transitive crates and build-script inputs.
-    add_custom_target(ResourceArchive_${mode}
-      COMMAND ${RENDER_RESOURCES_CARGO} build --release --offline --locked
-        --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-ffi --target ${XP_FFI_HOST_TRIPLE}
-        --target-dir ${CMAKE_CURRENT_BINARY_DIR}/full-${mode} --features ${features}
-      BYPRODUCTS ${archive}
-      VERBATIM)
+    if(mode STREQUAL default AND features STREQUAL XP_FFI_HOST_FEATURES
+       AND XP_FFI_HOST_WORKSPACE STREQUAL "${REPO_ROOT}/rust" AND RENDER_RESOURCES_CARGO STREQUAL XP_FFI_CARGO
+       AND (NOT XP_FFI_HOST_CARGO_ARGS OR XP_FFI_HOST_CARGO_ARGS STREQUAL "--offline"))
+      set(archive ${XP_FFI_HOST_ARCHIVE})
+      add_custom_target(ResourceArchive_${mode} DEPENDS xp_ffi_host_build)
+    else()
+      set(archive ${CMAKE_CURRENT_BINARY_DIR}/full-${mode}/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
+      # Cargo tracks the Rust workspace, transitive crates and build-script inputs.
+      add_custom_target(ResourceArchive_${mode}
+        COMMAND ${RENDER_RESOURCES_CARGO} build --release --offline --locked
+          --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-ffi --target ${XP_FFI_HOST_TRIPLE}
+          --target-dir ${CMAKE_CURRENT_BINARY_DIR}/full-${mode} --features ${features}
+        BYPRODUCTS ${archive}
+        VERBATIM)
+    endif()
     if(mode STREQUAL default AND XP_FFI_HOST_FEATURES MATCHES "(^|,)(display-panel|display-uc8253)(,|$)")
       add_executable(ReaderResidentPreparation ResidentPreparation.cpp
         ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)

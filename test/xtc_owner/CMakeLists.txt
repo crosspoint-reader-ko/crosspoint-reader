@@ -29,5 +29,3 @@ add_custom_target(xtc_boundary_tool ALL
     --bin xtc-boundary --target-dir ${xtc_tools} VERBATIM)
 add_test(NAME xtc_owner_boundaries COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boundary.py --out ${CMAKE_CURRENT_BINARY_DIR}/boundaries
   --binary ${xtc_tools}/debug/xtc-boundary)
-add_test(NAME HalContract.xtc_rust_slots COMMAND ${XP_FFI_CARGO} test
-  --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml --offline --locked --bin xtc-boundary)

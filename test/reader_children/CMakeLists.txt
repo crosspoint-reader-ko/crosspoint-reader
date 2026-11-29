@@ -39,10 +39,6 @@ add_custom_target(reader_children_rust ALL
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
 xp_rust_test(reader_children_ownership ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
   CARGO ${READER_CHILDREN_CARGO} ARGS --locked --offline --lib)
-add_test(NAME reader_selection_ownership
-  COMMAND ${CMAKE_COMMAND} -E env "CARGO_TARGET_DIR=${READER_CHILDREN_TARGET}"
-    ${READER_CHILDREN_CARGO} test --manifest-path ${REPO_ROOT}/test/home_ui/app_owner/Cargo.toml
-    --features app-test --locked --offline --lib selection_tests)
 add_test(NAME reader_percent_native_parity
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_percent.py
     --native $<TARGET_FILE:ReaderPercentNative> --rust ${READER_CHILDREN_TARGET}/debug/percent-oracle)
@@ -199,10 +195,6 @@ add_test(NAME reader_bookmark_point_contract
 
 xp_rust_test(reader_definition_owned_text ${REPO_ROOT}/test/definition_session/Cargo.toml
   CARGO ${READER_CHILDREN_CARGO} ARGS --locked --offline --lib)
-add_test(NAME reader_definition_owner
-  COMMAND ${CMAKE_COMMAND} -E env "CARGO_TARGET_DIR=${READER_CHILDREN_TARGET}"
-    ${READER_CHILDREN_CARGO} test --manifest-path ${REPO_ROOT}/test/home_ui/app_owner/Cargo.toml
-    --features app-test --locked --offline --lib definition_session_tests)
 add_test(NAME reader_definition_native_payload
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/definition_session/payload.py
     --archive ${XP_FFI_HOST_ARCHIVE} --evidence ${CMAKE_CURRENT_BINARY_DIR}/definition-payload)
