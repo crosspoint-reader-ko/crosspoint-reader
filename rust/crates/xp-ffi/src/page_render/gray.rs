@@ -55,6 +55,7 @@ struct Index {
     count: usize,
     valid: Cell<bool>,
     frozen: bool,
+    capacity_exceeded: bool,
     captured: u32,
     body_bottom: i32,
 }
@@ -73,6 +74,7 @@ impl GrayPlan {
                     count: 0,
                     valid: Cell::new(false),
                     frozen: false,
+                    capacity_exceeded: false,
                     captured: 0,
                     body_bottom: 0,
                 });
@@ -87,6 +89,9 @@ impl GrayPlan {
     }
     pub(super) fn invalidate(&self) {
         self.index().valid.set(false)
+    }
+    pub(crate) fn capacity_exceeded(&self) -> bool {
+        self.index().capacity_exceeded
     }
     pub(crate) fn valid(&self) -> bool {
         self.index().valid.get()
@@ -167,6 +172,7 @@ impl GrayPlan {
             for strip in start / 80..(end + 79) / 80 {
                 let n = self.index().count;
                 if n >= RECORD_BYTES / core::mem::size_of::<FrozenGlyph>() {
+                    self.index_mut().capacity_exceeded = true;
                     self.invalidate();
                     return;
                 }
@@ -202,6 +208,7 @@ impl GrayPlan {
         };
         for strip in start / 80..(end + 79) / 80 {
             if self.index().count == CAPACITY {
+                self.index_mut().capacity_exceeded = true;
                 self.index().valid.set(false);
                 return;
             }

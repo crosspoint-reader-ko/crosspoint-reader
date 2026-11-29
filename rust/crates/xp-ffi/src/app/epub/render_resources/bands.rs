@@ -167,7 +167,9 @@ struct TextTurn<'a, 'b, P, C> {
 }
 
 #[inline(never)]
-pub(super) fn render<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) -> Option<bool> {
+pub(super) fn render<P: physical::Physical, C: Context>(
+    call: &Call<'_, P, C>,
+) -> Result<bool, Refusal> {
     let turn = TextTurn {
         call,
         source: UnsafeCell::new(MaybeUninit::uninit()),
@@ -176,13 +178,13 @@ pub(super) fn render<P: physical::Physical, C: Context>(call: &Call<'_, P, C>) -
         mirrored: Cell::new(0),
         mirror: Cell::new(ptr::null_mut()),
     };
-    if !turn.prepare() {
+    if let Err(reason) = turn.prepare() {
         call.gray.take();
         call.frame.owner.frame.scratch.release();
-        return None;
+        return Err(reason);
     }
     render::render_resident(&turn);
-    Some(call.replay.physical.source(ptr::null_mut()))
+    Ok(call.replay.physical.source(ptr::null_mut()))
 }
 
 #[cold]
@@ -218,32 +220,38 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
 
 impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
     #[inline(never)]
-    fn prepare(&self) -> bool {
+    fn prepare(&self) -> Result<(), Refusal> {
         let call = self.call;
         let (mirror, len) = call.replay.physical.framebuffer();
         if len != STRIDE * HEIGHT || mirror.is_null() {
-            return false;
+            return Err(Refusal::Mirror);
         }
         self.mirror.set(mirror);
+        let mut prepared = Err(Refusal::StatusSample);
         call.replay
             .context
             .with_status_painter(true, |paint_status| {
-                if !call
-                    .frame
-                    .allocate(call.resources, PlaneBuffer::Scratch, BYTES)
-                {
-                    return false;
-                }
-                let scratch = call.frame.buffer(PlaneBuffer::Scratch);
-                let Some(target) = Status::prepare_target(self, scratch) else {
-                    return false;
-                };
-                if !paint_status(unsafe { &mut *target }) {
-                    return false;
-                }
-                let stamp = unsafe { self.status.borrow().as_ref().unwrap().finish() };
-                self.attach(scratch, stamp)
-            })
+                prepared = self.prepare_status(paint_status);
+                prepared.is_ok()
+            });
+        prepared
+    }
+
+    fn prepare_status(&self, paint_status: &StatusPainter<'_>) -> Result<(), Refusal> {
+        let call = self.call;
+        if !call
+            .frame
+            .allocate(call.resources, PlaneBuffer::Scratch, BYTES)
+        {
+            return Err(Refusal::Scratch);
+        }
+        let scratch = call.frame.buffer(PlaneBuffer::Scratch);
+        let target = Status::prepare_target(self, scratch).ok_or(Refusal::StatusTarget)?;
+        if !paint_status(unsafe { &mut *target }) {
+            return Err(Refusal::StatusPaint);
+        }
+        let stamp = unsafe { self.status.borrow().as_ref().unwrap().finish() };
+        self.attach(scratch, stamp)
     }
     unsafe fn raster(&self, scratch: *mut u8, y: u16, rows: u16) -> bool {
         let p = self.call.replay.physical;
@@ -278,30 +286,30 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
         p.operation(&restore);
         ok
     }
-    fn attach(&self, scratch: *mut u8, stamp: u32) -> bool {
+    fn attach(&self, scratch: *mut u8, stamp: u32) -> Result<(), Refusal> {
         let call = self.call;
         let owner =
             unsafe { call.resources.font_owner.get() }.cast::<crate::font_registry::Owner>();
         let Some(lease) = (unsafe { crate::font_runtime::FontReadLease::acquire(owner) }) else {
-            return false;
+            return Err(Refusal::FontWriter);
         };
         if unsafe { (*(*owner).registry.generation).load(core::sync::atomic::Ordering::Acquire) }
             != stamp
         {
-            return false;
+            return Err(Refusal::Generation);
         }
-        call.prepare_gray(true);
+        call.prepare_gray(true)?;
         if !call
             .gray
             .borrow()
             .as_ref()
             .is_some_and(|plan| plan.body_bottom() <= call.frame.owner.frame.page.get().status_top)
         {
-            return false;
+            return Err(Refusal::FooterOverlap);
         }
         // Keep the first pixel band ready before any command can reach the panel.
         if !unsafe { self.raster(scratch, 480, 48) } {
-            return false;
+            return Err(Refusal::FirstBand);
         }
         let source = self.source.get().cast::<DisplaySource>();
         unsafe {
@@ -316,7 +324,7 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             });
         }
         if !call.replay.physical.source(source) {
-            return false;
+            return Err(Refusal::Install);
         }
         let pin = lease.into_presentation();
         if !call
@@ -326,10 +334,10 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             .is_some_and(|plan| unsafe { plan.current(owner) })
         {
             call.replay.physical.source(ptr::null_mut());
-            return false;
+            return Err(Refusal::Generation);
         }
         self.fonts.replace(Some(pin));
-        true
+        Ok(())
     }
 }
 

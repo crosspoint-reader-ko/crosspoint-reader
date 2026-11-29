@@ -10,6 +10,65 @@ mod bands;
 #[cfg(feature = "display-uc8253")]
 pub(crate) type StatusPainter<'a> = dyn Fn(&mut crate::page_render::direct::Target) -> bool + 'a;
 
+#[cfg(feature = "display-uc8253")]
+#[derive(Clone, Copy)]
+pub(crate) enum Refusal {
+    Navigation,
+    Inverted,
+    AaOff,
+    Images,
+    Elements,
+    Clippings,
+    Mirror,
+    StatusSample,
+    Scratch,
+    StatusTarget,
+    StatusPaint,
+    FontWriter,
+    Generation,
+    Heap,
+    PlanAllocation,
+    PlanCapacity,
+    UnsupportedPlan,
+    FooterOverlap,
+    FirstBand,
+    Install,
+}
+#[cfg(feature = "display-uc8253")]
+impl Refusal {
+    #[inline(never)]
+    pub(crate) fn log(self, context: &impl Context) {
+        if !context.log_enabled(0) {
+            return;
+        }
+        context.log(
+            0,
+            match self {
+                Self::Navigation => b"Band refusal: navigation",
+                Self::Inverted => b"Band refusal: inverted",
+                Self::AaOff => b"Band refusal: aa-off",
+                Self::Images => b"Band refusal: images",
+                Self::Elements => b"Band refusal: element-limit",
+                Self::Clippings => b"Band refusal: clippings",
+                Self::Mirror => b"Band refusal: mirror",
+                Self::StatusSample => b"Band refusal: status-sample",
+                Self::Scratch => b"Band refusal: scratch-allocation",
+                Self::StatusTarget => b"Band refusal: status-target",
+                Self::StatusPaint => b"Band refusal: status-paint",
+                Self::FontWriter => b"Band refusal: font-writer",
+                Self::Generation => b"Band refusal: font-generation",
+                Self::Heap => b"Band refusal: heap-reserve",
+                Self::PlanAllocation => b"Band refusal: plan-allocation",
+                Self::PlanCapacity => b"Band refusal: plan-capacity",
+                Self::UnsupportedPlan => b"Band refusal: unsupported-plan",
+                Self::FooterOverlap => b"Band refusal: footer-overlap",
+                Self::FirstBand => b"Band refusal: first-band",
+                Self::Install => b"Band refusal: source-install",
+            },
+        );
+    }
+}
+
 pub(crate) trait Context {
     #[cfg(feature = "display-uc8253")]
     fn with_status_painter(
@@ -85,8 +144,9 @@ pub(crate) fn run<P: physical::Physical, C: Context>(
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     if strips {
         render::prewarm(&call, || prewarm_status(&call));
-        if let Some(committed) = bands::render(&call) {
-            return committed;
+        match bands::render(&call) {
+            Ok(committed) => return committed,
+            Err(reason) => reason.log(context),
         }
         render::render_buffered(&call, false);
         return true;
@@ -151,26 +211,32 @@ unsafe extern "C" fn paint<P: physical::Physical, C: Context>(
 #[cfg(feature = "display-uc8253")]
 impl<P: physical::Physical, C: Context> Call<'_, P, C> {
     #[inline(never)]
-    fn prepare_gray(&self, frozen: bool) {
+    fn prepare_gray(&self, frozen: bool) -> Result<(), Refusal> {
         use crate::page_render::gray::{self, GrayPlan, PLAN_BYTES};
         // Leave room for strip scratch and normal reader allocations.
         let required = PLAN_BYTES as u32 + 7920;
         if self.replay.physical.query(physical::Query::FreeHeap) < required + 50 * 1024
             || self.replay.physical.query(physical::Query::MaxBlock) < required + 1024
         {
-            return;
+            return Err(Refusal::Heap);
         }
         let Some(mut plan) = GrayPlan::new(self.resources) else {
-            return;
+            return Err(Refusal::PlanAllocation);
         };
         if frozen {
             plan.freeze_bitmaps();
         }
         let page = self.frame.owner.frame.page.get();
         unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
-        if plan.valid() {
-            self.gray.replace(Some(plan));
+        if !plan.valid() {
+            return Err(if plan.capacity_exceeded() {
+                Refusal::PlanCapacity
+            } else {
+                Refusal::UnsupportedPlan
+            });
         }
+        self.gray.replace(Some(plan));
+        Ok(())
     }
 }
 
@@ -408,7 +474,7 @@ impl<P: physical::Physical, C: Context> Renderer for Call<'_, P, C> {
                 {
                     op.kind = physical::Kind::GrayBase as u8;
                     let result = physical.operation(&op);
-                    self.prepare_gray(false);
+                    let _ = self.prepare_gray(false);
                     return result;
                 }
                 physical::Kind::GrayBase

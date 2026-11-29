@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "PanelCapture.h"
@@ -22,6 +24,7 @@ XpLoadedFonts fonts;
 const void* fontAddress = &fonts;
 uint32_t generation = 0;
 std::vector<size_t> requests;
+std::vector<std::string> reasons;
 unsigned rejectAt, allocations, refusals, installs, accepted;
 size_t framesAtInstall;
 unsigned detaches, publications;
@@ -174,7 +177,13 @@ ResourceCallbacks callbacks{nullptr,
                             },
                             fact,
                             command,
-                            [](void*, uint8_t, const uint8_t*, size_t) {}};
+                            [](void*, uint8_t severity, const uint8_t* bytes, size_t len) {
+                              std::string_view message(reinterpret_cast<const char*>(bytes), len);
+                              if (message.substr(0, 14) == "Band refusal: ") {
+                                assert(severity == 0);
+                                reasons.emplace_back(message.substr(14));
+                              }
+                            }};
 }  // namespace
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   *out = {};
@@ -209,6 +218,7 @@ int main() {
   auto run = [&](bool resident, unsigned refuse, bool source) {
     assert(live.empty());
     requests.clear();
+    reasons.clear();
     rejectAt = refuse;
     rejectedSource = source;
     allocations = refusals = installs = accepted = scanSamples = visibleSamples = clocks = batteries = notes = plane =
@@ -244,14 +254,19 @@ int main() {
   for (unsigned fail : {1u, 2u, 3u}) {
     auto result = run(true, fail, false);
     assert(refusals == 1 && installs == 0 && visibleSamples == 2 && result == golden);
+    const char* expected[] = {"scratch-allocation", "status-target", "plan-allocation"};
+    assert(reasons == std::vector<std::string>{expected[fail - 1]});
     assert(requests.at(0) == 7920);
     if (fail > 1) assert(requests.at(1) == 3 * 528);
     if (fail == 3) assert(requests.at(2) > 12000 && requests.at(2) < 13000);
   }
   auto result = run(true, 0, true);
   assert(refusals == 1 && installs == 1 && !accepted && visibleSamples == 2 && result == golden);
+  assert(reasons == std::vector<std::string>{"source-install"});
   run(true, 0, false);
+  assert(reasons.empty());
   assert(!refusals && accepted == 1 && detaches == 1 && visibleSamples == 1);
   changedBeforePin = true;
   assert(run(true, 0, false) == golden && accepted == 1 && detaches == 1 && visibleSamples == 2);
+  assert(reasons == std::vector<std::string>{"font-generation"});
 }

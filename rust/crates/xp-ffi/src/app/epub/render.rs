@@ -207,12 +207,28 @@ impl EpubSession {
             ..PageGeometry::EMPTY
         };
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let strip_enabled = strip_enabled
-            && !geometry.inverted
-            && context.text_aa()
-            && context.text_only()
-            && context.elements() <= 512
-            && !self.has_clippings();
+        let strip_enabled = {
+            use renderer::Refusal;
+            let reason = if !strip_enabled {
+                (self.leaves.query(PhysicalQuery::IsUc8253) != 0).then_some(Refusal::Navigation)
+            } else if geometry.inverted {
+                Some(Refusal::Inverted)
+            } else if !context.text_aa() {
+                Some(Refusal::AaOff)
+            } else if !context.text_only() {
+                Some(Refusal::Images)
+            } else if context.elements() > 512 {
+                Some(Refusal::Elements)
+            } else if self.has_clippings() {
+                Some(Refusal::Clippings)
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                reason.log(&context);
+            }
+            strip_enabled && reason.is_none()
+        };
         let committed = renderer::run(
             self.page_resources(access),
             view.arena(),
