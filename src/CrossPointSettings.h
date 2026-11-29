@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <BlePageTurner.h>
+#include <I18nKeys.h>
 #include <Epub/ReaderRenderSpec.h>
 #include <PersistableStore.h>
 
@@ -409,8 +410,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     SLIDE_SWITCH_TOUCH_CONTROLS = 2,
   };
   uint8_t slideSwitchAction = SLIDE_SWITCH_FRONTLIGHT;
-  // Language setting (Language enum index, default 0 = EN)
-  uint8_t language = 0;
+  // Language setting (Language enum index). The Korean build defaults to Korean.
+  uint8_t language = static_cast<uint8_t>(Language::KOREAN);
   // Keyboard layouts the user can reach, using keyboard_layouts::ALL table bits.
   // 0 means "not configured", resolved to the UI language's layout plus English.
   // Any other value is an explicit choice and is used as-is: the language of the
