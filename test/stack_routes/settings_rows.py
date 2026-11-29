@@ -178,9 +178,22 @@ def check_coverage(routes):
     assert not missing, ("missing settings row continuation", sorted(missing))
 
 
+ATOMIC_LOAD = "std::atomic<bool>::load(std::memory_order) const"
+
+
 def qualify(im, physical, routes, linked, render_prefix, record, peak):
     guard = im.one("SettingsRowsLock::SettingsRowsLock(SettingsRowsLock::State&")
-    assert im.outgoing(guard) == {DELAY}, (guard, im.outgoing(guard))
+    if ATOMIC_LOAD in im.outgoing(guard):
+        assert im.outgoing(guard) == {DELAY, ATOMIC_LOAD}, (guard, im.outgoing(guard))
+        im.edge(guard, ATOMIC_LOAD)
+        # The outlined load is a zero-frame leaf, dominated by the existing delay continuation.
+        words = re.findall(r"^\s*[0-9a-f]+:\s+([0-9a-f]+)\s", im.blocks[ATOMIC_LOAD], re.M)
+        assert im.frame[ATOMIC_LOAD] == 0 and words == [
+            "0330000f", "00054503", "0330000f", "00a03533", "8082"
+        ], (ATOMIC_LOAD, words)
+    else:
+        assert im.outgoing(guard) == {DELAY}, (guard, im.outgoing(guard))
+        im.lines(guard, r"lbu\s+a5,0\(s0\)")
     guard_fields = [*im.lines(guard, r"sb\s+a2,4\(a0\)"), *im.lines(guard, r"sw\s+a1,0\(a0\)")]
     prefixes = {"loop": input_prefixes(im, routes, linked), "render": [render_prefix]}
     guard_bounds(im, physical, linked, record, peak, prefixes, guard)

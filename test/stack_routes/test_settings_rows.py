@@ -42,6 +42,10 @@ def check(folder):
         ("xTaskResumeAll", "vPortYield", "scheduler yield"),
     ]
     instructions = []
+    if rows.ATOMIC_LOAD in image.outgoing(guard):
+        cases.append((guard, rows.ATOMIC_LOAD, "outlined guard load"))
+        load, = image.lines(rows.ATOMIC_LOAD, r"lbu\s+a0,0\(a0\)")
+        instructions.append((rows.ATOMIC_LOAD, load, "atomic load leaf"))
     for caller, target, name in cases:
         site = image.lines(caller, r"\s(?:j|jalr?)\s+.*<" + re.escape(target) + ">$")[0]
         instructions.append((caller, site, name))

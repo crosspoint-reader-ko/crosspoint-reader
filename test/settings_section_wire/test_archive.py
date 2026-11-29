@@ -20,6 +20,9 @@ def frame(value):
     return [cs('13','cmd'),cs('-',value),cs('12','trigger'),cs('10','old'),cs('-',value),cs('11','end')]
 
 
+REPO = Path.cwd()
+
+
 class Gates(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -72,7 +75,7 @@ class Gates(unittest.TestCase):
         import subprocess
         from layout import SDK
         from pin_image import build_metadata
-        repo = Path(__file__).resolve().parents[2]
+        repo = REPO
         rev = subprocess.check_output(['git','rev-parse','HEAD'], cwd=repo, text=True).strip()
         tree = subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=repo, text=True).strip()
         record = dict(board='picco', source=rev, tree=tree, sdk=SDK, firmware={'firmware.bin':'app','firmware.elf':'elf'})
@@ -158,8 +161,6 @@ class Gates(unittest.TestCase):
 
 if __name__=='__main__':
     if len(sys.argv)>1:
-        repo=Path(sys.argv.pop(1)).resolve()
-    else:
-        repo=Path.cwd()
-    sys.path.insert(0,str(repo/'test/panel_reference'))
+        REPO=Path(sys.argv.pop(1)).resolve()
+    sys.path.insert(0,str(REPO/'test/panel_reference'))
     unittest.main()
