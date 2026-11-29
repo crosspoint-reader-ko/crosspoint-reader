@@ -62,7 +62,7 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     give = "RenderLock::~RenderLock()"
     logger = "logPrintf(char const*, char const*, char const*, ...)"
     prefixes = [
-        p[:-1] + link(apply, change)
+        [*p[:-1], *link(apply, change)]
         for p in input_prefixes
         if apply in im.outgoing(p[-2])
     ]
