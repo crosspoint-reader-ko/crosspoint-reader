@@ -53,7 +53,7 @@ def main():
                         '-DCMAKE_BUILD_TYPE=Release', f'-DCMAKE_PROJECT_INCLUDE={fixture}/bootstrap.cmake',
                         f'-DPROFILE_TOOLS={fixture}', f'-DPROFILE_GENERATED={generated}', '-DPROFILE_BOARDS=X3',
                         '-DXP_FFI_HOST_CARGO_ARGS=--offline'], check=True)
-        subprocess.run(['cmake', '--build', build, '-j8', '--target', 'profile-X3'], check=True)
+        subprocess.run(['cmake', '--build', build, '-j4', '--target', 'profile-X3'], check=True)
         subprocess.run([build / 'profile-X3'], check=True)
 
 
