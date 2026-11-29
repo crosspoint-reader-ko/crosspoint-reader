@@ -362,7 +362,9 @@ impl<'a> Surface<'a> {
     /// Light-gray CSS background, using the renderer's logical 2x2 pattern.
     pub fn shade(&mut self, x: i32, y: i32, width: i32, height: i32) {
         let t = self.target;
-        if width <= 0 || height <= 0 || t.scanning != 0 {
+        // Overlay gray planes mark set bits as gray ink: the pattern's white cells
+        // would turn the whole box gray, so the dither lives in the BW and absolute passes.
+        if width <= 0 || height <= 0 || t.scanning != 0 || (t.plane != 0 && t.absolute == 0) {
             return;
         }
         let (sw, sh) = if t.orientation & 1 == 0 {
