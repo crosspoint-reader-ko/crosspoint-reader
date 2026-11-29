@@ -1,0 +1,28 @@
+#include <cassert>
+struct XpDisplaySource {};
+struct HalDisplay {
+  struct Sdk {
+    bool pending = false;
+    unsigned finishes = 0;
+    unsigned accepts = 0;
+    bool isRefreshPending() const { return pending; }
+    bool setResidentTextSource(XpDisplaySource* source) {
+      if (pending) { ++finishes; pending = false; }
+      if (source) ++accepts;
+      return true;
+    }
+  } einkDisplay;
+  bool setResidentTextSource(XpDisplaySource*);
+};
+// PRODUCTION_METHOD
+int main() {
+  HalDisplay h;
+  XpDisplaySource source;
+  h.einkDisplay.pending = true;
+  assert(!h.setResidentTextSource(&source));
+  assert(h.einkDisplay.pending && !h.einkDisplay.finishes && !h.einkDisplay.accepts);
+  h.einkDisplay.pending = false;
+  assert(h.setResidentTextSource(&source) && h.einkDisplay.accepts == 1);
+  h.einkDisplay.pending = true;
+  assert(h.setResidentTextSource(nullptr) && h.einkDisplay.finishes == 1 && !h.einkDisplay.pending);
+}

@@ -92,3 +92,8 @@ session = replace_once(session, 'void testPageFrame(const XpEpubPageView&, GfxRe
 (out / 'SessionTransfer.cpp').write_text(session)
 (out / 'SessionFrame.cpp').write_text((out / 'ResourceFrame.cpp').read_text() + '\n'
     + (here / 'SessionFrame.cpp.in').read_text())
+
+hal_display = (root / 'lib/hal/HalDisplay.cpp').read_text()
+pending = replace_once((here / 'PendingSource.cpp.in').read_text(), '// PRODUCTION_METHOD',
+                       definition(hal_display, 'bool HalDisplay::setResidentTextSource('))
+(out / 'PendingSource.cpp').write_text(pending)

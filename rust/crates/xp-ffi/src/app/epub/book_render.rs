@@ -908,7 +908,8 @@ impl EpubSession {
         let mut viewport = MaybeUninit::uninit();
         self.book_viewport(&mut viewport);
         let viewport = unsafe { viewport.assume_init() };
-        if self.section(access).is_none() && !self.book_initial_section(access, &viewport.spec) {
+        let opening_section = self.section(access).is_none();
+        if opening_section && !self.book_initial_section(access, &viewport.spec) {
             return;
         }
         if !self.book_extend(access, &viewport.spec) {
@@ -955,7 +956,9 @@ impl EpubSession {
             return;
         }
         self.book_bookmark(access);
-        if !self.book_render_page(access, &viewport, turn_origin.is_some()) {
+        let text_turn =
+            turn_origin.is_some() || (cfg!(feature = "display-uc8253") && opening_section);
+        if !self.book_render_page(access, &viewport, text_turn) {
             return;
         }
         let (spine, page, saved) =

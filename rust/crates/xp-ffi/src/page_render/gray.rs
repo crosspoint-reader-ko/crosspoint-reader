@@ -54,11 +54,23 @@ struct Bitmap {
     width: u8,
     height: u8,
     two_bit: bool,
+    kind: PaintKind,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaintKind {
+    Bitmap,
+    Half,
+    SmallCaps,
+    Fill,
+    Shade,
+}
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Bitmap>() == 8);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Records {
     Buffered,
     Linked,
+    NeedsPacked,
     Packed,
 }
 
@@ -70,6 +82,64 @@ pub(crate) const PLAN_BYTES: usize = INDEX_OFFSET + core::mem::size_of::<Index>(
 pub(crate) struct GrayPlan {
     storage: Buffer,
 }
+impl Bitmap {
+    #[inline(never)]
+    unsafe fn draw(&self, surface: &mut Surface<'_>, p: &Position) {
+        let (x, y) = (i32::from(p.left), i32::from(p.top));
+        let (w, h) = (i32::from(self.width), i32::from(self.height));
+        match self.kind {
+            PaintKind::Fill => {
+                surface.fill(x, y, w, h, true);
+                return;
+            }
+            PaintKind::Shade => {
+                surface.shade(x, y, w, h);
+                return;
+            }
+            _ => {}
+        }
+        let len =
+            (usize::from(self.width) * usize::from(self.height) * if self.two_bit { 2 } else { 1 })
+                .div_ceil(8);
+        let bits = slice::from_raw_parts(self.bits, len);
+        if self.kind == PaintKind::Bitmap {
+            surface.draw_bitmap_at(bits, p.left, p.top, self.width, self.height, self.two_bit);
+            return;
+        }
+        // Bearings have already been applied using the original scale.
+        let (num, den) = if self.kind == PaintKind::Half {
+            (1, 2)
+        } else {
+            (3, 4)
+        };
+        let glyph = xp_core::font::raw::Glyph {
+            width: self.width,
+            height: self.height,
+            advance_x: 0,
+            left: 0,
+            top: 0,
+            data_length: len as u16,
+            data_offset: 0,
+        };
+        surface.draw(
+            bits,
+            &Draw {
+                glyph,
+                x,
+                y,
+                ascender: 0,
+                scale_num: num,
+                scale_den: den,
+                scale256: 256,
+                kind: Kind::Coverage as u8,
+                two_bit: self.two_bit.into(),
+                state: 1,
+                solid: 0,
+            },
+        );
+    }
+}
+
 // Keep the list index in the plan allocation. Buffered image renders never need it.
 struct Index {
     heads: [u16; 7],
@@ -125,7 +195,9 @@ impl GrayPlan {
 
     pub(crate) fn retry_packed(&mut self) -> bool {
         let index = self.index_mut();
-        if !index.capacity_exceeded || index.records != Records::Linked {
+        if index.records != Records::NeedsPacked
+            && !(index.capacity_exceeded && index.records == Records::Linked)
+        {
             return false;
         }
         index.records = Records::Packed;
@@ -153,8 +225,12 @@ impl GrayPlan {
         if !self.index().valid.get() {
             return;
         }
-        if p.glyph.is_null() || p.scale_num != p.scale_den {
+        if p.glyph.is_null() {
             self.index().valid.set(false);
+            return;
+        }
+        if p.scale_num != p.scale_den {
+            self.add_coverage(paint, p);
             return;
         }
         let glyph = *p.glyph;
@@ -206,6 +282,7 @@ impl GrayPlan {
                         width: glyph.width,
                         height: glyph.height,
                         two_bit: format == TWO_BIT,
+                        kind: PaintKind::Bitmap,
                     },
                 );
                 return;
@@ -281,6 +358,123 @@ impl GrayPlan {
             self.index_mut().count += 1;
         }
     }
+    fn use_packed(&mut self) -> bool {
+        if !self.valid() {
+            return false;
+        }
+        if self.index().records == Records::Packed {
+            return true;
+        }
+        if self.index().records == Records::Linked {
+            self.index_mut().records = Records::NeedsPacked;
+        }
+        self.invalidate();
+        false
+    }
+
+    #[inline(never)]
+    unsafe fn add_coverage(&mut self, paint: &GlyphPaint, p: textm::draw::Placement) {
+        if !self.use_packed() {
+            return;
+        }
+        let kind = match (p.scale_num, p.scale_den) {
+            (1, 2) => PaintKind::Half,
+            (3, 4) => PaintKind::SmallCaps,
+            _ => {
+                self.invalidate();
+                return;
+            }
+        };
+        let g = *p.glyph;
+        if g.width == 0 || g.height == 0 {
+            return;
+        }
+        let Some(bits) = paint.source.resolve(p.glyph) else {
+            self.invalidate();
+            return;
+        };
+        let n = i32::from(p.scale_num);
+        let d = i32::from(p.scale_den);
+        let x = paint.x + p.x + i32::from(g.left) * n / d;
+        let y = paint.y + p.y - i32::from(g.top) * n / d;
+        let (Ok(left), Ok(top)) = (i16::try_from(x), i16::try_from(y)) else {
+            self.invalidate();
+            return;
+        };
+        self.index_mut().body_bottom = self
+            .body_bottom()
+            .max(y + (i32::from(g.height) * n + d - 1) / d);
+        self.add_packed(
+            left,
+            top,
+            Bitmap {
+                bits: bits.data,
+                width: g.width,
+                height: g.height,
+                two_bit: (*paint.source.font).is2_bit,
+                kind,
+            },
+        );
+    }
+
+    #[inline(never)]
+    pub(super) fn rect(
+        &mut self,
+        target: &xp_core::glyph::GlyphTarget,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        shade: bool,
+    ) {
+        if !self.use_packed() || w <= 0 || h <= 0 {
+            return;
+        }
+        let (width, height) = if target.orientation & 1 == 0 {
+            (target.height, target.width)
+        } else {
+            (target.width, target.height)
+        };
+        let left = x.max(0).max(target.clip.left);
+        let top = y.max(0).max(target.clip.top);
+        let right = x.saturating_add(w).min(width).min(target.clip.right);
+        let bottom = y.saturating_add(h).min(height).min(target.clip.bottom);
+        if right <= left || bottom <= top {
+            return;
+        }
+        self.index_mut().body_bottom = self.body_bottom().max(bottom);
+        let mut py = top;
+        while py < bottom {
+            let height = (bottom - py).min(255) as u8;
+            let mut px = left;
+            while px < right {
+                let width = (right - px).min(255) as u8;
+                unsafe {
+                    self.add_packed(
+                        px as i16,
+                        py as i16,
+                        Bitmap {
+                            bits: ptr::null(),
+                            width,
+                            height,
+                            two_bit: false,
+                            kind: if shade {
+                                PaintKind::Shade
+                            } else {
+                                PaintKind::Fill
+                            },
+                        },
+                    );
+                }
+                if !self.valid() {
+                    return;
+                }
+                px += i32::from(width);
+            }
+            py += i32::from(height);
+        }
+    }
+
     unsafe fn bitmap(&self, id: usize) -> *mut Bitmap {
         self.storage
             .as_ptr()
@@ -338,18 +532,7 @@ impl GrayPlan {
                 },
             );
             if end > t.origin_y && start < t.origin_y + t.rows {
-                let len = (usize::from(bitmap.width)
-                    * usize::from(bitmap.height)
-                    * if bitmap.two_bit { 2 } else { 1 })
-                .div_ceil(8);
-                surface.draw_bitmap_at(
-                    slice::from_raw_parts(bitmap.bits, len),
-                    p.left,
-                    p.top,
-                    bitmap.width,
-                    bitmap.height,
-                    bitmap.two_bit,
-                );
+                bitmap.draw(surface, p);
             }
         }
     }

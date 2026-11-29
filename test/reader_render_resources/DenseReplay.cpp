@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -25,7 +26,8 @@ size_t largestRequest;
 unsigned requests, failRequest, declined;
 std::set<uint8_t*> live;
 int origin, bandRows, footerY;
-bool scanning, footerOverlap;
+bool scanning, footerOverlap, rejectInstall;
+unsigned installAttempts;
 uint8_t* band;
 XpDisplaySource* source;
 std::vector<uint8_t> arena;
@@ -93,24 +95,53 @@ void word16(std::vector<uint8_t>& bytes, int value) {
   bytes.push_back(value & 255);
   bytes.push_back((static_cast<unsigned>(value) >> 8) & 255);
 }
-void fixture(unsigned lines, bool reversed = false) {
-  // One 48-glyph word per line, drawn in coincident regular/bold pairs.
+void fixture(unsigned lines, bool reversed = false, const std::vector<uint8_t>& styles = {}, bool reversePaint = false,
+             bool shadedBox = false) {
+  // Each line has 48 glyphs. Mixed-style lines contain three overlapping words.
   std::vector<uint8_t> wire;
-  word16(wire, lines);
-  for (unsigned i = 0; i < lines; ++i) {
-    const int y = i < 2 ? (footerOverlap ? footerY - 11 : 67) : static_cast<int>((i / 2) * 37) % (logicalHeight() - 70);
+  word16(wire, lines + shadedBox);
+  if (shadedBox) {
+    wire.push_back(5);
+    word16(wire, -23);
+    word16(wire, 49);
+    word16(wire, 363);
+    word16(wire, 169);
+    wire.insert(wire.end(), 8, 0);  // No border on any side.
+    wire.push_back(1);
+  }
+  for (unsigned n = 0; n < lines; ++n) {
+    const unsigned i = reversePaint ? (n ^ 1u) : n;
+    int y = i < 2 ? (footerOverlap ? footerY - 11 : 67) : static_cast<int>((i / 2) * 37) % (logicalHeight() - 70);
+    // Offset the second baseline so the later glyphs intersect the earlier decoration.
+    if (!styles.empty() && (i % 2) == ((i / 2) % 2)) y += 5;
     wire.push_back(1);
     word16(wire, i < 2 ? 0 : static_cast<int>((i / 2) * 43) % (logicalWidth() - 150) - 9);
     word16(wire, y);
-    word16(wire, 1);
+    const unsigned words = styles.size() > 1 ? 3 : 1;
+    const unsigned chars = 48 / words;
+    word16(wire, words);
     wire.push_back(0);
-    word16(wire, 49);
+    word16(wire, words * (chars + 1));
     word16(wire, 65535);
-    wire.insert(wire.end(), 12, 0);
-    wire.push_back((i % 2) ^ reversed);
-    for (int j = 0; j < 48; ++j) wire.push_back('A' + j % 4);
-    wire.push_back(0);
-    wire.insert(wire.end(), 4 + 28 + 1, 0);
+    wire.insert(wire.end(), words * 8, 0);
+    for (unsigned w = 0; w < words; ++w) word16(wire, w * (chars + 1));
+    for (unsigned w = 0; w < words; ++w) word16(wire, w * 17);
+    for (unsigned w = 0; w < words; ++w) {
+      const unsigned flags = styles.empty() ? 0 : styles[(i + w) % styles.size()];
+      wire.push_back(((i % 2) ^ reversed) | (flags & 127));
+    }
+    for (unsigned w = 0; w < words; ++w) {
+      const bool smallCaps = !styles.empty() && (styles[(i + w) % styles.size()] & 128);
+      for (unsigned j = 0; j < chars; ++j) wire.push_back((smallCaps ? 'a' : 'A') + j % 4);
+      wire.push_back(0);
+    }
+    wire.insert(wire.end(), words * 4 + 28, 0);
+    const bool hasWordFonts = std::any_of(styles.begin(), styles.end(), [](uint8_t flags) { return flags & 128; });
+    wire.push_back(hasWordFonts);
+    if (hasWordFonts) {
+      wire.insert(wire.end(), 12, 0);
+      for (unsigned w = 0; w < words; ++w) wire.push_back(styles[(i + w) % styles.size()] & 128);
+    }
   }
   wire.insert(wire.end(), 4, 0);
   XpPageInfo info{};
@@ -119,20 +150,21 @@ void fixture(unsigned lines, bool reversed = false) {
   assert(xp_page_decode(wire.data(), wire.size(), 37, arena.data(), arena.size(), &info) == 0);
 }
 struct Face {
-  std::array<EpdGlyph, 4> glyphs{};
-  std::array<uint8_t, 48> bitmap{};
-  EpdUnicodeInterval interval{'A', 'D', 0};
+  std::array<EpdGlyph, 5> glyphs{};
+  std::array<uint8_t, 60> bitmap{};
+  // The strike position queries the lowercase x-height even when the word is uppercase.
+  EpdUnicodeInterval intervals[2]{{'A', 'D', 0}, {'x', 'x', 4}};
   EpdFontData font{};
   const void* slot = &font;
-  explicit Face(bool two) {
+  explicit Face(bool two, bool styleMetrics = false) {
     for (unsigned i = 0; i < glyphs.size(); ++i) {
       glyphs[i] = {static_cast<uint8_t>(3 + i % 2), 6, 48, -1, 5, 12, i * 12};
       for (unsigned j = 0; j < 12; ++j) bitmap[i * 12 + j] = two ? (0x99 ^ (i * j)) : (0xeb ^ (i + j));
     }
     font.bitmap = bitmap.data();
     font.glyph = glyphs.data();
-    font.intervals = &interval;
-    font.intervalCount = 1;
+    font.intervals = intervals;
+    font.intervalCount = styleMetrics ? 2 : 1;
     font.ascender = 6;
     font.advanceY = 8;
     font.is2Bit = two;
@@ -217,6 +249,11 @@ ResourceCallbacks callbacks() {
   };
   c.window = [](void*, uint8_t*, uint32_t) {};
   c.source = [](void*, void* ptr) -> uint8_t {
+    if (ptr) {
+      ++installAttempts;
+      assert(!transfers);
+      if (rejectInstall) return 0;
+    }
     source = static_cast<XpDisplaySource*>(ptr);
     if (source) {
       assert(transfers == 0);
@@ -301,6 +338,103 @@ void check(const XpAppResources& resources, unsigned lines, bool overflow, unsig
            publications == 1);
   }
 }
+struct StyleCase {
+  const char* name;
+  std::vector<uint8_t> flags;
+  bool admitted;
+  bool shadedBox = false;
+};
+void styleOracle(const StyleCase& scenario, bool reversePaint) {
+  fixture(12, false, scenario.flags, reversePaint, scenario.shadedBox);
+  for (unsigned p = 0; p < 3; ++p) {
+    expected[p].fill(p ? 0 : 255);
+    auto t = target(expected[p].data(), 0, height, false, p);
+    page(t);
+    if (p == 0) footer(t);
+  }
+}
+void runStyle(const XpAppResources& resources, const StyleCase& scenario, bool reject) {
+  assert(!source && live.empty());
+  installed = installAttempts = transfers = mode = requests = failRequest = declined = 0;
+  rejectInstall = reject;
+  refusals.clear();
+  mirror.fill(255);
+  for (auto& f : output) f.fill(0xa5);
+  const auto c = callbacks();
+  auto* owner = xp_epub_test_render_resources_create();
+  xp_epub_test_render_resources_run(owner, &c, &resources, arena.data(), arena.size(), 1, footerY);
+  xp_epub_test_render_resources_destroy(owner);
+  assert(live.empty() && !source && transfers == 15 && output == expected);
+  assert(installAttempts == unsigned(scenario.admitted));
+  assert(installed == unsigned(scenario.admitted && !reject));
+  if (!scenario.admitted)
+    assert(refusals == std::vector<std::string>{"unsupported-plan"});
+  else if (reject)
+    assert(refusals == std::vector<std::string>{"source-install"});
+  else
+    assert(refusals.empty());
+  rejectInstall = false;
+}
+void checkStyles(const XpAppResources& resources, const char* archiveDir, bool bufferedOnly, bool expectStyles) {
+  const StyleCase cases[] = {{"normal", {0}, true},
+                             {"ruby-marker", {64}, true},
+                             {"underline", {4}, false},
+                             {"strike", {8}, false},
+                             {"superscript", {16}, false},
+                             {"subscript", {32}, false},
+                             {"lowercase-small-caps", {128}, false},
+                             {"clipped-shaded-box", {0}, false, true},
+                             {"both-decorations", {12}, false},
+                             {"mixed-decorations", {0, 4, 8, 0, 0, 12, 4, 8}, false},
+                             {"mixed-all", {0, 4, 8, 0, 0, 12, 16, 32}, false}};
+  for (auto scenario : cases) {
+    if (expectStyles) scenario.admitted = true;
+    const bool mixed = scenario.flags.size() > 1;
+    static std::array<Frame, 3> forward, normal, plainForward, plainReverse;
+    if (mixed) {
+      StyleCase plain = scenario;
+      for (auto& flag : plain.flags) flag &= ~12u;
+      styleOracle(plain, false);
+      plainForward = expected;
+      styleOracle(plain, true);
+      plainReverse = expected;
+    }
+    for (unsigned order = 0; order < (mixed ? 2u : 1u); ++order) {
+      styleOracle(scenario, order != 0);
+      if (std::string(scenario.name) == "normal")
+        normal = expected;
+      else if (std::string(scenario.name) == "ruby-marker")
+        assert(normal == expected);
+      else
+        assert(normal[0] != expected[0]);
+      if (mixed && !order) forward = expected;
+      if (order) {
+        // Control for differences caused by reversing overlapping glyphs alone.
+        unsigned witness = 0;
+        for (unsigned p : {1u, 2u}) {
+          for (size_t i = 0; i < expected[p].size(); ++i) {
+            witness |= (forward[p][i] ^ expected[p][i]) & ~(plainForward[p][i] ^ plainReverse[p][i]);
+          }
+        }
+        assert(witness != 0);
+      }
+      if (archiveDir) {
+        const std::string filename = std::string(archiveDir) + "/" + scenario.name + "-" + std::to_string(orientation) +
+                                     "-" + std::to_string(order) + ".raw";
+        std::ofstream os(filename, std::ios::binary);
+        for (const auto& plane : expected) os.write(reinterpret_cast<const char*>(plane.data()), plane.size());
+        os.close();
+        assert(os.good());
+      }
+      if (bufferedOnly) continue;
+      runStyle(resources, scenario, false);
+      runStyle(resources, scenario, true);
+      std::printf("orientation=%u %s order=%u: %s; forced-install=%s; BW/LSB/MSB equal\n", orientation, scenario.name,
+                  order, scenario.admitted ? "admitted" : "unsupported-plan",
+                  scenario.admitted ? "source-install" : "unreached");
+    }
+  }
+}
 }  // namespace
 
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
@@ -308,9 +442,12 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   return 1;
 }
 int main(int argc, char** argv) {
-  assert(argc == 1 || (argc == 2 && std::string(argv[1]) == "--footer-overlap"));
-  footerOverlap = argc == 2;
-  Face mono(false), gray(true);
+  const bool bufferedOnly = argc == 3 && std::string(argv[1]) == "--write-style-oracle";
+  const bool expectStyles = argc >= 2 && std::string(argv[1]) == "--styles-admitted";
+  const bool styles = expectStyles || bufferedOnly || (argc >= 2 && std::string(argv[1]) == "--styles");
+  footerOverlap = argc == 2 && std::string(argv[1]) == "--footer-overlap";
+  assert(argc == 1 || footerOverlap || (styles && argc <= 3));
+  Face mono(false, styles), gray(true, styles);
   xp_font_registry_init(&fonts, &generation, nullptr);
   XpRegisteredFont f{};
   f.id = 24;
@@ -336,6 +473,10 @@ int main(int argc, char** argv) {
   resources.font_owner = &fontOwner;
   for (orientation = 0; orientation < 4; ++orientation) {
     footerY = logicalHeight() - 17;
+    if (styles) {
+      checkStyles(resources, argc == 3 ? argv[2] : nullptr, bufferedOnly, expectStyles);
+      continue;
+    }
     check(resources, 32, false);
     check(resources, 48, true);
     if (footerOverlap) {

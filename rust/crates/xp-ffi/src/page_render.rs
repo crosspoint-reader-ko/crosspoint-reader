@@ -285,7 +285,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, shade: bool) {
         #[cfg(feature = "display-uc8253")]
         if let Some(plan) = self.gray.as_mut() {
-            plan.invalidate();
+            plan.rect(unsafe { &(*self.paint).target }, x, y, w, h, shade);
             return;
         }
         #[cfg(feature = "reader-strips")]

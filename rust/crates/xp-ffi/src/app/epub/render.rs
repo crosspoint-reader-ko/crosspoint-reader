@@ -207,10 +207,12 @@ impl EpubSession {
             ..PageGeometry::EMPTY
         };
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let strip_enabled = {
+        let strip_enabled = if self.leaves.query(PhysicalQuery::IsUc8253) == 0 {
+            false
+        } else {
             use renderer::Refusal;
             let reason = if !strip_enabled {
-                (self.leaves.query(PhysicalQuery::IsUc8253) != 0).then_some(Refusal::Navigation)
+                Some(Refusal::Navigation)
             } else if geometry.inverted {
                 Some(Refusal::Inverted)
             } else if !context.text_aa() {

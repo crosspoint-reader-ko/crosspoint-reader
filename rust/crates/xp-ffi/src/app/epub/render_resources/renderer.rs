@@ -213,10 +213,11 @@ impl<P: physical::Physical, C: Context> Call<'_, P, C> {
     #[inline(never)]
     fn prepare_gray(&self, frozen: bool) -> Result<(), Refusal> {
         use crate::page_render::gray::{self, GrayPlan, PLAN_BYTES};
-        // Leave room for strip scratch and normal reader allocations.
+        // Buffered gray still needs a strip. A frozen plan already owns its scratch.
         let required = PLAN_BYTES as u32 + 7920;
-        if self.replay.physical.query(physical::Query::FreeHeap) < required + 50 * 1024
-            || self.replay.physical.query(physical::Query::MaxBlock) < required + 1024
+        if !frozen
+            && (self.replay.physical.query(physical::Query::FreeHeap) < required + 50 * 1024
+                || self.replay.physical.query(physical::Query::MaxBlock) < required + 1024)
         {
             return Err(Refusal::Heap);
         }

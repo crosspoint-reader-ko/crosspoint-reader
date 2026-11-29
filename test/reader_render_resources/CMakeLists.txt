@@ -24,7 +24,7 @@ if(TARGET ReaderPageTransfer)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_physical.py
     ${PHYSICAL_DIR} COMMAND_ERROR_IS_FATAL ANY)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    extract_physical.py ResourceCallbacks.h PhysicalFrame.cpp.in LogParity.cpp.in PixelPhysical.cpp.in Frequency.cpp.in SessionFrame.cpp.in
+    extract_physical.py PendingSource.cpp.in ${REPO_ROOT}/lib/hal/HalDisplay.cpp ResourceCallbacks.h PhysicalFrame.cpp.in LogParity.cpp.in PixelPhysical.cpp.in Frequency.cpp.in SessionFrame.cpp.in
     parent_frame.inc
     ${REPO_ROOT}/test/reader_page_owner/extract_frame.py
     ${REPO_ROOT}/test/reader_page_owner/Frame.cpp.in
@@ -35,6 +35,9 @@ if(TARGET ReaderPageTransfer)
     ${REPO_ROOT}/test/page_golden/ReaderStripReplay.cpp
     ${REPO_ROOT}/src/CrossPointSettings.cpp
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp)
+  add_executable(ReaderPendingSource ${PHYSICAL_DIR}/PendingSource.cpp)
+  target_compile_options(ReaderPendingSource PRIVATE -UNDEBUG)
+  add_test(NAME ReaderPendingSource COMMAND ReaderPendingSource)
   get_target_property(RESOURCE_SOURCES ReaderPageTransfer SOURCES)
   get_target_property(RESOURCE_INCLUDES ReaderPageTransfer INCLUDE_DIRECTORIES)
   list(FILTER RESOURCE_SOURCES EXCLUDE REGEX "PageFrame.cpp$")
@@ -82,6 +85,7 @@ if(TARGET ReaderPageTransfer)
         target_link_libraries(Reader${fixture} PRIVATE ${archive})
         add_test(NAME Reader${fixture} COMMAND Reader${fixture})
       endforeach()
+      add_test(NAME ReaderStyledText COMMAND ReaderDenseReplay --styles-admitted)
     endif()
     add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp
       ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
