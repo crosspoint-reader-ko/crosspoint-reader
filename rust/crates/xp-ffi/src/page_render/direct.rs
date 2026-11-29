@@ -218,7 +218,7 @@ unsafe extern "C" fn miss(
 
 /// The caller holds the Page, physical target and font owners for the pass.
 /// This function creates no native Page facade and no page callback table.
-#[inline(never)]
+#[inline(always)]
 pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> u32 {
     if !target.glyphs.valid() || target.glyphs.buffer.is_null() || target.fonts.is_null() {
         return 1;

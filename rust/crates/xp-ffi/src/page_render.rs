@@ -47,7 +47,7 @@ trait Resources {
 }
 type Observer = unsafe extern "C" fn(*mut c_void, *const textm::draw::Placement, i32, i32);
 struct Renderer<'a, R: Resources> {
-    engine: Engine,
+    engine: &'a Engine,
     provider: &'a Provider,
     services: &'a R,
     paint: *mut GlyphPaint,
@@ -431,8 +431,10 @@ unsafe fn render<R: Resources>(
         2 => Mode::Placeholders,
         _ => return 1,
     };
+    // Keep one font cache for the traversal, including calls into the SD and image paths.
+    let engine = Engine::new(*provider);
     let mut renderer = Renderer {
-        engine: Engine::new(*provider),
+        engine: &engine,
         provider: &*provider,
         services: &*services,
         paint,
