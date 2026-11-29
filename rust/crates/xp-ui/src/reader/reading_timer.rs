@@ -120,11 +120,6 @@ impl ReadingTimer {
         self.dirty
     }
 
-    /// Persist without ending the session (before sleep).
-    pub fn flush(&self) -> bool {
-        self.active && self.dirty
-    }
-
     pub fn reset(&mut self, now: u32) -> bool {
         self.stats = Stats::default();
         self.session_seconds = 0;
@@ -263,7 +258,6 @@ mod tests {
             }
         }
         assert_eq!(saves, 1);
-        assert!(!timer.flush());
         assert!(timer.stop(now + 1000));
         assert_eq!(timer.stats().session_count, 1);
         assert!(!timer.tick(now + 2000));

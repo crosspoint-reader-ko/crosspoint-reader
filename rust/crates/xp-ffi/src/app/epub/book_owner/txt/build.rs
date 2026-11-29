@@ -64,17 +64,17 @@ pub(in super::super) fn build(
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
-                let size = File::open(ctx.leaves, ctx.path, c"TXT").map_or(0, |file| file.size());
+                let Some(size) = File::open(ctx.leaves, ctx.path, c"TXT").map(|file| file.size())
+                else {
+                    return false;
+                };
                 for index in 0..txt::chunk_count(size as usize) {
-                    let mut digits = [0; 20];
-                    let number = if index == 0 {
-                        &[][..]
-                    } else {
-                        super::super::queries::decimal(index as u64, &mut digits)
-                    };
+                    let mut name = [0; 23];
                     let mut href = Text::default();
                     // The native void createSpineEntry logs failure and continues this transaction.
-                    if href.assign_parts(&[b"content", number, b".html"]).is_err()
+                    if href
+                        .assign_parts(&[txt::chunk_href(index, &mut name)])
+                        .is_err()
                         || writer
                             .cache
                             .create_spine(&writer.streams.io(), href.bytes(), ctx.diagnostics)

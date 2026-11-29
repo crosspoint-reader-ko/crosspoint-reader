@@ -57,15 +57,6 @@ impl EpubSession {
         }
     }
 
-    // Sleep may run under the caller's resource lock, so never block on it here.
-    pub(in crate::app) fn flush_reading_time(&self) {
-        if self.model(|state| state.reading_timer.flush()) {
-            if let Some(access) = self.try_resources() {
-                self.save_reading_time(&access);
-            }
-        }
-    }
-
     pub(super) fn reset_reading_time(&self) {
         let now = self.reading_now();
         if self.model(|state| state.reading_timer.reset(now)) {

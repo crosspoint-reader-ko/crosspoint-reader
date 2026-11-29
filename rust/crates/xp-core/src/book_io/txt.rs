@@ -81,6 +81,25 @@ pub fn chunk_index(href: &[u8]) -> Option<usize> {
     )
 }
 
+/// Inverse of [`chunk_index`].
+pub fn chunk_href(index: usize, out: &mut [u8; 23]) -> &[u8] {
+    out[..7].copy_from_slice(b"content");
+    let mut len = 7;
+    if index > 0 {
+        let mut digits = [0u8; 11];
+        let (mut n, mut i) = (index, digits.len());
+        while n > 0 {
+            i -= 1;
+            digits[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+        }
+        out[len..len + digits.len() - i].copy_from_slice(&digits[i..]);
+        len += digits.len() - i;
+    }
+    out[len..len + 5].copy_from_slice(b".html");
+    &out[..len + 5]
+}
+
 pub fn escaped_size(text: &[u8]) -> usize {
     text.iter().fold(0usize, |size, byte| {
         size.wrapping_add(match byte {
@@ -466,6 +485,16 @@ pub unsafe fn convert(io: &FileServices, kind: u32, height: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chunk_href_round_trips() {
+        let mut buf = [0; 23];
+        assert_eq!(super::chunk_href(0, &mut buf), b"content.html");
+        for n in [0usize, 1, 9, 10, 640, 99_999] {
+            let mut buf = [0; 23];
+            assert_eq!(super::chunk_index(super::chunk_href(n, &mut buf)), Some(n));
+        }
+    }
+
     use super::*;
     extern crate alloc;
     use alloc::vec::Vec;

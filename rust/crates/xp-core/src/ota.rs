@@ -64,7 +64,9 @@ fn korean(suffix: &[u8]) -> u32 {
     };
     let mut value = 0u32;
     for &byte in suffix[at + 4..].iter().take_while(|b| b.is_ascii_digit()) {
-        value = value.saturating_mul(10).saturating_add(u32::from(byte - b'0'));
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u32::from(byte - b'0'));
     }
     value
 }
