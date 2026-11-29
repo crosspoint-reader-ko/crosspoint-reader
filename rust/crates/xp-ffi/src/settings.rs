@@ -948,6 +948,8 @@ pub struct Settings {
     sd_capacity: usize,
     dictionary: *mut u8,
     dictionary_capacity: usize,
+    ui_font: *mut u8,
+    ui_capacity: usize,
     plugins_installed: unsafe extern "C" fn() -> bool,
     language_code: unsafe extern "C" fn(u8) -> Bytes,
     language_from_code: unsafe extern "C" fn(*const u8) -> u8,
@@ -1012,6 +1014,7 @@ pub unsafe extern "C" fn xp_settings_tail(
         for (data, key) in [
             (s.sd_font, c"sdFontFamilyName"),
             (s.dictionary, c"dictionaryName"),
+            (s.ui_font, c"uiFontFamilyName"),
         ] {
             if *data != 0 {
                 (json.put)(
@@ -1137,6 +1140,11 @@ pub unsafe extern "C" fn xp_settings_tail(
         s.dictionary,
         s.dictionary_capacity,
         json.root_text(c"dictionaryName"),
+    );
+    copy_field(
+        s.ui_font,
+        s.ui_capacity,
+        json.root_text(c"uiFontFamilyName"),
     );
     if json.root_num(c"language", JsonQuery::IsString, 0) != 0 {
         *s.language = (s.language_from_code)(json.root_text(c"language").data);

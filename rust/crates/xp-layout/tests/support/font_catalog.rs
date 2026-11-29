@@ -118,6 +118,7 @@ struct Settings {
     vector_loaded: bool,
     vector_family: View,
     vector_index: usize,
+    ui_family: *mut c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -173,6 +174,7 @@ unsafe fn run(
         vector_loaded: false,
         vector_family: core::mem::zeroed(),
         vector_index: 0,
+        ui_family: core::ptr::null_mut(),
     };
     let mut token: Token = core::mem::zeroed();
     let mut action = if begin {
@@ -302,6 +304,7 @@ fn stale_copied_foreign_and_completed_tokens_are_rejected() {
             vector_loaded: false,
             vector_family: core::mem::zeroed(),
             vector_index: 0,
+            ui_family: core::ptr::null_mut(),
         };
         let request = (&mut settings as *mut Settings).cast();
         let mut token: Token = core::mem::zeroed();
@@ -483,6 +486,7 @@ fn vector_effect_lends_the_already_selected_family_and_sizes_are_direct() {
             vector_loaded: false,
             vector_family: core::mem::zeroed(),
             vector_index: 0,
+            ui_family: core::ptr::null_mut(),
         };
         let request = (&mut settings as *mut Settings).cast();
         let mut token: Token = core::mem::zeroed();

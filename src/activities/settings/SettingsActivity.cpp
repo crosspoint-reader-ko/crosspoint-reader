@@ -62,6 +62,7 @@ static_assert(static_cast<uint8_t>(SettingAction::Plugins) == XP_UI_SETTINGS_ACT
 static_assert(static_cast<uint8_t>(SettingAction::KeyboardLayouts) == XP_UI_SETTINGS_ACTION_KEYBOARD_LAYOUTS);
 static_assert(static_cast<uint8_t>(SettingAction::HomeButton) == XP_UI_SETTINGS_ACTION_HOME_BUTTON);
 static_assert(static_cast<uint8_t>(SettingAction::About) == XP_UI_SETTINGS_ACTION_ABOUT);
+static_assert(static_cast<uint8_t>(SettingAction::UiFont) == XP_UI_SETTINGS_ACTION_UI_FONT);
 static_assert(static_cast<uint8_t>(SettingsSection::General) == XP_UI_SETTINGS_SECTION_GENERAL);
 static_assert(static_cast<uint8_t>(SettingsSection::Display) == XP_UI_SETTINGS_SECTION_DISPLAY);
 static_assert(static_cast<uint8_t>(SettingsSection::Reader) == XP_UI_SETTINGS_SECTION_READER);
@@ -142,14 +143,18 @@ void SettingsActivity::rebuildSettings() {
                                            StrId::STR_PLUGINS,
                                            StrId::STR_KEYBOARD_LAYOUTS,
                                            StrId::STR_HOME_BUTTON,
-                                           StrId::STR_ABOUT};
+                                           StrId::STR_ABOUT,
+                                           StrId::STR_UI_FONT};
   const uint8_t caps = capabilities();
   for (uint8_t i = 0;; ++i) {
     const auto action = xp_ui_settings_extra(static_cast<uint8_t>(section), caps, i);
     if (action == XP_UI_SETTINGS_ACTION_NONE) break;
     if (action == XP_UI_SETTINGS_SHARED_ROWS) {
       for (auto& setting : all) {
-        if (sectionFor(setting) == section && showOnDevice(setting)) settings.push_back(std::move(setting));
+        if (sectionFor(setting) != section || !showOnDevice(setting)) continue;
+        const bool isUiTheme = setting.nameId == StrId::STR_UI_THEME;
+        settings.push_back(std::move(setting));
+        if (isUiTheme) settings.push_back(SettingInfo::Action(StrId::STR_UI_FONT, SettingAction::UiFont));
       }
     } else {
       settings.push_back(SettingInfo::Action(actionLabels[action], static_cast<SettingAction>(action)));
@@ -400,6 +405,9 @@ void SettingsActivity::toggleSelectedSetting() {
         requestUpdate();
         return;
       }
+      case SettingAction::UiFont:
+        openUiFontPicker();
+        return;
       case SettingAction::KeyboardLayouts:
         if (auto activity = makeUniqueNoThrow<KeyboardLayoutsActivity>(renderer, mappedInput)) {
           startActivityForResult(std::move(activity), nullptr);
@@ -438,6 +446,41 @@ void SettingsActivity::syncQuickResumeTimeoutForSleepScreen(bool screenChanged, 
       SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME, screenChanged, timeoutChanged);
 }
 
+void SettingsActivity::openUiFontPicker() {
+  // A family qualifies when it ships a .cpfont at every UI size (8, 10 and 12 pt).
+  const auto& catalog = sdFontSystem.registry();
+  std::vector<std::string> options{tr(STR_DEFAULT_VALUE)};
+  int current = 0;
+  const auto has = [](const SdFontFamily& family, unsigned pt) { return family.sizes[pt / 32] & (1u << (pt % 32)); };
+  for (size_t i = 0, count = catalog.getFamilyCount(); i < count; ++i) {
+    const auto family = catalog.family(i);
+    if (!family || family->vector || !has(*family, 8) || !has(*family, 10) || !has(*family, 12)) continue;
+    if (std::string_view(family->name, family->length) == SETTINGS.uiFontFamilyName) current = options.size();
+    options.emplace_back(family->name, family->length);
+  }
+  optionPopup.show(StrId::STR_UI_FONT, options, current, [this, options](const int idx) {
+    const std::string name = idx <= 0 ? std::string() : options[idx];
+    if (name == SETTINGS.uiFontFamilyName) return;
+    bool loaded;
+    {
+      RenderLock lock;
+      snprintf(SETTINGS.uiFontFamilyName, sizeof(SETTINGS.uiFontFamilyName), "%s", name.c_str());
+      sdFontSystem.ensureLoaded(renderer);
+      // Rust clears the choice when the family cannot load.
+      loaded = name.empty() || SETTINGS.uiFontFamilyName[0] != '\0';
+    }
+    SETTINGS.saveToFile();
+    rebuildSettings();
+    requestUpdate();
+    if (!loaded) {
+      const char* const ok[] = {tr(STR_OK_BUTTON)};
+      // Replaces this running callback: nothing may follow it.
+      optionPopup.showMessage("", tr(STR_UI_FONT_LOAD_FAILED), ok, 1, 0, nullptr);
+    }
+  });
+  requestUpdate();
+}
+
 void SettingsActivity::openSleepTimeoutPicker() {
   startActivityForResult(
       std::make_unique<IntervalSelectionActivity>(
@@ -456,6 +499,8 @@ void SettingsActivity::openSleepTimeoutPicker() {
 std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
   if (setting.action == SettingAction::HomeButton) return tr(STR_CONFIGURE);
   if (setting.action == SettingAction::Plugins) return SETTINGS.pluginsEnabled ? tr(STR_ENABLED) : tr(STR_DISABLED);
+  if (setting.action == SettingAction::UiFont)
+    return SETTINGS.uiFontFamilyName[0] == '\0' ? tr(STR_DEFAULT_VALUE) : SETTINGS.uiFontFamilyName;
   if (setting.type == SettingType::ENUM && setting.valuePtr != nullptr) {
     // Guard like the valueGetter branch below: a corrupt/migrated settings
     // byte must not index past the enum table.

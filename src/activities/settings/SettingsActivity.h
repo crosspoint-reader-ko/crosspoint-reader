@@ -34,6 +34,7 @@ enum class SettingAction {
   KeyboardLayouts,
   HomeButton,
   About,
+  UiFont,
 };
 
 struct SettingInfo {
@@ -205,6 +206,7 @@ class SettingsActivity final : public SettingsUiActivity {
   void rebuildRowItems();
   void toggleSelectedSetting();
   void openSleepTimeoutPicker();
+  void openUiFontPicker();
   void applyUiSettingChange(uint8_t CrossPointSettings::* valuePtr);
   void syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChanged, bool quickResumeTimeoutChanged);
   static std::string settingValueText(const SettingInfo& setting);

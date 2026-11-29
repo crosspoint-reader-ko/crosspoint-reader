@@ -3,6 +3,7 @@
 //! Resolve the font on logical text before bidi/shaping. The caller owns both
 //! streams and any SD prewarming; no measurement function retains a borrow.
 use crate::text::{combining, small_caps_upper};
+use core::sync::atomic::{AtomicI32, Ordering};
 
 pub const FONT_RASTER_DPI: u32 = 150;
 
@@ -67,6 +68,22 @@ pub fn resolve_font_id(registry: &impl FontRegistry, id: i32, logical: &[u32], s
     }
     resolve_stream(registry, id, logical.iter().copied(), style)
 }
+// The chosen UI font, one id per UI size; 0 = built-in UI fonts.
+// shortcut: one process-wide list, fine for the single device registry; move it to a
+// per-entry registry flag if several registries ever use UI fonts at once.
+static PREFERRED: [AtomicI32; 3] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
+
+/// Mark the UI font faces that replace the built-in UI fonts, or clear them with zeros.
+pub fn set_preferred_fallbacks(ids: [i32; 3]) {
+    for (slot, id) in PREFERRED.iter().zip(ids) {
+        slot.store(id, Ordering::Relaxed);
+    }
+}
+
+fn preferred(id: i32) -> bool {
+    id != 0 && PREFERRED.iter().any(|p| p.load(Ordering::Relaxed) == id)
+}
+
 pub fn resolve_stream(
     registry: &impl FontRegistry,
     id: i32,
@@ -78,6 +95,21 @@ pub fn resolve_stream(
     };
     if !registry.contains(id) || !registry.contains(fallback) {
         return id;
+    }
+    if preferred(fallback) {
+        // The UI font draws the whole string unless it lacks a character the built-in font has.
+        for cp in logical {
+            if cp == 0 {
+                break;
+            }
+            if cp >= 0x20
+                && !registry.has_codepoint(fallback, cp, style)
+                && registry.has_codepoint(id, cp, style)
+            {
+                return id;
+            }
+        }
+        return fallback;
     }
     for cp in logical {
         if cp == 0 {
@@ -370,3 +402,42 @@ pub fn text_width(face: &mut impl FontFace, visual: &[u32], style: u8) -> i32 {
 pub mod native;
 
 pub mod draw;
+
+#[cfg(test)]
+mod preferred_tests {
+    use super::*;
+
+    const BUILTIN: i32 = 7;
+    const UI: i32 = 0x5EED_0001;
+    struct Fake;
+    impl FontRegistry for Fake {
+        fn fallback_id(&self, id: i32) -> Option<i32> {
+            (id == BUILTIN).then_some(UI)
+        }
+        fn contains(&self, id: i32) -> bool {
+            id == BUILTIN || id == UI
+        }
+        fn has_codepoint(&self, id: i32, cp: u32, _: u8) -> bool {
+            // The built-in font lacks 'é'; the UI font lacks Hanja.
+            match id {
+                BUILTIN => cp != 0xE9,
+                _ => cp != 0x4E00,
+            }
+        }
+    }
+    fn resolve(text: &str) -> i32 {
+        resolve_stream(&Fake, BUILTIN, text.chars().map(u32::from), 0)
+    }
+
+    #[test]
+    fn ui_font_wins_unless_it_lacks_a_builtin_character() {
+        assert_eq!(resolve("Home"), BUILTIN);
+        assert_eq!(resolve("café"), UI);
+        set_preferred_fallbacks([0, UI, 0]);
+        assert_eq!(resolve("Home"), UI);
+        assert_eq!(resolve("café"), UI);
+        assert_eq!(resolve("一 Home"), BUILTIN);
+        set_preferred_fallbacks([0; 3]);
+        assert_eq!(resolve("Home"), BUILTIN);
+    }
+}

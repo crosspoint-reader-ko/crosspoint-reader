@@ -35,6 +35,8 @@ void SdCardFontSystem::fontEffect(XpSdAction action, XpSdSettings& request, XpSd
                  &SETTINGS.fontPointSize,
                  {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID},
                  CROSSPOINT_VECTOR_FONTS};
+      // Last field: app-test builds have extra fields before it.
+      request.ui_family = SETTINGS.uiFontFamilyName;
       break;
     case XP_SD_PERSIST_SETTINGS:
       SETTINGS.saveToFile();

@@ -36,6 +36,7 @@ pub const ACTION_PLUGINS: u8 = 14;
 pub const ACTION_KEYBOARD_LAYOUTS: u8 = 15;
 pub const ACTION_HOME_BUTTON: u8 = 16;
 pub const ACTION_ABOUT: u8 = 17;
+pub const ACTION_UI_FONT: u8 = 18;
 pub const CLOCK_TIMEZONE: u8 = 0;
 pub const CLOCK_DST: u8 = 1;
 pub const CLOCK_FORMAT: u8 = 2;
@@ -138,6 +139,7 @@ mod tests {
             ),
             ("XP_UI_SETTINGS_ACTION_HOME_BUTTON", ACTION_HOME_BUTTON),
             ("XP_UI_SETTINGS_ACTION_ABOUT", ACTION_ABOUT),
+            ("XP_UI_SETTINGS_ACTION_UI_FONT", ACTION_UI_FONT),
             ("XP_UI_SETTINGS_CLOCK_TIMEZONE", CLOCK_TIMEZONE),
             ("XP_UI_SETTINGS_CLOCK_DST", CLOCK_DST),
             ("XP_UI_SETTINGS_CLOCK_FORMAT", CLOCK_FORMAT),
