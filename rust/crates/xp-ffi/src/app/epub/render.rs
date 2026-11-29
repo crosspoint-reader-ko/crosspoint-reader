@@ -215,8 +215,6 @@ impl EpubSession {
                 Some(Refusal::Navigation)
             } else if geometry.inverted {
                 Some(Refusal::Inverted)
-            } else if !context.text_aa() {
-                Some(Refusal::AaOff)
             } else if !context.text_only() {
                 Some(Refusal::Images)
             } else if context.elements() > 512 {

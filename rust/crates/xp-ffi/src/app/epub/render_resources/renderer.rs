@@ -15,7 +15,6 @@ pub(crate) type StatusPainter<'a> = dyn Fn(&mut crate::page_render::direct::Targ
 pub(crate) enum Refusal {
     Navigation,
     Inverted,
-    AaOff,
     Images,
     Elements,
     Clippings,
@@ -46,7 +45,6 @@ impl Refusal {
             match self {
                 Self::Navigation => b"Band refusal: navigation",
                 Self::Inverted => b"Band refusal: inverted",
-                Self::AaOff => b"Band refusal: aa-off",
                 Self::Images => b"Band refusal: images",
                 Self::Elements => b"Band refusal: element-limit",
                 Self::Clippings => b"Band refusal: clippings",

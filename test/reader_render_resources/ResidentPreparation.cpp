@@ -29,6 +29,8 @@ unsigned rejectAt, allocations, refusals, installs, accepted;
 size_t framesAtInstall;
 unsigned detaches, publications;
 bool referenceSecond;
+bool compareWaveforms, textAA = true, coldPanel;
+unsigned counter = 3, residentOperations;
 unsigned scanSamples, visibleSamples, clocks, batteries, notes;
 unsigned plane, row, rows;
 uint8_t* band;
@@ -90,8 +92,14 @@ uint32_t operation(void*, const XpEpubPhysicalOp* op) {
     case XP_EPUB_RENDER_CLEAR:
       std::fill_n(band ? band : frame.data(), band ? rows * stride : frame.size(), op->value);
       break;
+    case XP_EPUB_RENDER_DISPLAY:
+      capture->operation(XP_DISPLAY_OP_DISPLAY, frame.data(), frame.size(), op->mode == XP_UI_HALF ? 1 : 2);
+      break;
+    case XP_EPUB_RENDER_PRECONDITION:
+      capture->operation(XP_DISPLAY_OP_GRAY_PRECONDITION, nullptr, 0);
+      break;
     case XP_EPUB_RENDER_GRAY_BASE:
-      capture->operation(XP_DISPLAY_OP_GRAY_BASE, frame.data(), frame.size(), op->mode);
+      capture->operation(XP_DISPLAY_OP_GRAY_BASE, frame.data(), frame.size(), op->mode == XP_UI_HALF ? 1 : 2);
       break;
     case XP_EPUB_RENDER_CLEANUP:
       capture->operation(XP_DISPLAY_OP_GRAY_CLEANUP, frame.data(), frame.size());
@@ -137,12 +145,13 @@ void command(void*, uint8_t cmd, uint32_t reuse) {
   if (available >= 4000) statusBytes.back() = 0x4b;
   if (!scanning && reuse == 0) {
     ++publications;
-    std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
+    if (!compareWaveforms) std::copy(statusBytes.begin(), statusBytes.end(), frame.begin());
   }
 }
 uint32_t fact(void*, uint8_t kind) {
-  if (kind == XP_UI_READER_RENDER_TEXT_AA) return 1;
-  if (kind == XP_UI_READER_RENDER_FREQUENCY || kind == XP_UI_READER_RENDER_COUNTER) return 3;
+  if (kind == XP_UI_READER_RENDER_TEXT_AA) return textAA;
+  if (kind == XP_UI_READER_RENDER_COUNTER) return counter;
+  if (kind == XP_UI_READER_RENDER_FREQUENCY) return 3;
   return 0;
 }
 ResourceCallbacks callbacks{nullptr,
@@ -163,10 +172,12 @@ ResourceCallbacks callbacks{nullptr,
                                   return 0;
                                 }
                                 ++accepted;
+                                capture->resident = static_cast<XpDisplaySource*>(source);
                                 framesAtInstall = capture->trace.size();
                                 if (changedBeforePin) ++generation;
                               } else {
                                 ++detaches;
+                                capture->resident = nullptr;
                                 if (changedBeforePin) assert(capture->trace.size() == framesAtInstall);
                               }
                               return 1;
@@ -226,13 +237,20 @@ int main() {
     detaches = publications = 0;
     PanelCapture panel;
     capture = &panel;
+    if (compareWaveforms) {
+      // Establish the previous red plane, then select either a warm or forced-resync turn.
+      panel.operation(XP_DISPLAY_OP_DISPLAY, frame.data(), frame.size(), 2);
+      if (coldPanel) panel.operation(XP_DISPLAY_OP_RESYNC, nullptr, 0, 0, 0, 0, 1);
+      panel.trace.clear();
+    }
     band = nullptr;
     scanning = false;
     frame.fill(255);
     auto* owner = xp_epub_test_render_resources_create();
     xp_epub_test_render_resources_run(owner, &callbacks, &resources, arena.data(), arena.size(), resident, 768);
     xp_epub_test_render_resources_destroy(owner);
-    assert(live.empty() && panel.trace.size() > 50);
+    residentOperations = panel.residentOperations;
+    assert(live.empty() && panel.trace.size() > (textAA ? 50u : 10u));
     printf(
         "resident=%u refusal=%u source=%u allocations=%u refused=%u installs=%u accepted=%u scan=%u visible=%u "
         "cs_frames=%zu\n",
@@ -269,4 +287,21 @@ int main() {
   changedBeforePin = true;
   assert(run(true, 0, false) == golden && accepted == 1 && detaches == 1 && visibleSamples == 2);
   assert(reasons == std::vector<std::string>{"font-generation"});
+  changedBeforePin = false;
+  compareWaveforms = true;
+  for (bool cold : {false, true}) {
+    for (bool aa : {false, true}) {
+      for (unsigned due : {1u, 3u}) {
+        coldPanel = cold;
+        textAA = aa;
+        counter = due;
+        const auto buffered = run(false, 0, false);
+        assert(!accepted && !residentOperations);
+        assert(run(true, 0, false) == buffered);
+        assert(accepted == 1 && detaches == 1 && residentOperations && reasons.empty());
+        assert(run(true, 0, true) == buffered);
+        assert(!accepted && !residentOperations && reasons == std::vector<std::string>{"source-install"});
+      }
+    }
+  }
 }

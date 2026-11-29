@@ -13,6 +13,8 @@ class PanelCapture {
     bool operator==(const Transaction& other) const { return bytes == other.bytes; }
   };
   std::vector<Transaction> trace;
+  XpDisplaySource* resident = nullptr;
+  unsigned residentOperations = 0;
 
   PanelCapture() {
     XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), XP_DISPLAY_UC8253_X3, 0, 792, 528};
@@ -65,17 +67,30 @@ class PanelCapture {
     assert(!selected);
     xp_display_drop(state);
   }
-  void operation(uint32_t op, const uint8_t* p, uint32_t n, unsigned mode = 0, unsigned row = 0, unsigned rows = 0) {
+  void operation(uint32_t op, const uint8_t* p, uint32_t n, unsigned mode = 0, unsigned row = 0, unsigned rows = 0,
+                 unsigned arg = 0) {
     XpDisplayRequest r{};
     r.struct_size = sizeof(r);
     r.operation = op;
     r.data = p;
     r.data_len = n;
     r.mode = mode;
+    r.arg = arg;
     r.y = row;
     r.height = rows;
     uint32_t result = 0;
-    assert(xp_display_execute(state, &bus, &r, &result) == XP_DISPLAY_OK);
+    if (op == XP_DISPLAY_OP_GRAY_PRECONDITION) {
+      r.width = 792;
+      r.height = 528;
+    }
+    if (resident && (op == XP_DISPLAY_OP_DISPLAY || op == XP_DISPLAY_OP_GRAY_BASE ||
+                     op == XP_DISPLAY_OP_DISPLAY_FINISH || op == XP_DISPLAY_OP_GRAY_CLEANUP)) {
+      ++residentOperations;
+      r.flags |= XP_DISPLAY_FLAG_RESIDENT_SOURCE;
+      assert(xp_display_execute_source(state, &bus, &r, resident, &result) == XP_DISPLAY_OK);
+    } else {
+      assert(xp_display_execute(state, &bus, &r, &result) == XP_DISPLAY_OK);
+    }
   }
 
  private:
