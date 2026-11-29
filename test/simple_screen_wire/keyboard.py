@@ -7,6 +7,7 @@ from pathlib import Path
 from verify import (HERE, check_emulator_image, check_identity, composed_sha256, digest,
                     distinct, inventory, panel_reference, read, require, verify_bands)
 
+from wire_receipt import verify_wire
 from reference import heap_records
 
 
@@ -85,7 +86,9 @@ def main():
             folder = a.root / f"{case}-{role}"
             image = check_identity(ref, role, pins[role], read(folder / "firmware-id.json"), a.addr2line)
             events = ref.records(folder / "emu/run.jsonl")
-            check_emulator_image(events[0], image, composed_sha256(image, "x3", a.cli))
+            flash_sha = composed_sha256(image, "x3", a.cli)
+            check_emulator_image(events[0], image, flash_sha)
+            verify_wire(folder, flash_sha)
             console = workload(ref, folder, case, gold, events)
             path = folder / "wire.txt"
             frames, resets, n = ref.wire(path)

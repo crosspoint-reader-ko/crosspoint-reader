@@ -98,7 +98,7 @@ class RunnerTest(unittest.TestCase):
                      "steps": len(actions), "metrics": {"panel_refreshes": 1}})
         for name, values in [("run", rows), ("console", console)]:
             (emu / (name + ".jsonl")).write_text("".join(json.dumps(row) + "\n" for row in values))
-        (emu.parent / "wire.txt").write_text("RESET 1\n12 1 " + "0" * 64 + "\nEND\n")
+        (emu.parent / "wire.txt").write_text(f"RESET {1 if fw == self.base else 2}\n12 1 " + "0" * 64 + "\nEND\n")
         for name in ("heap.bin", "heap.bin.done"):
             (emu.parent / name).write_text(name)
         return SimpleNamespace(returncode=0)
@@ -178,6 +178,35 @@ class RunnerTest(unittest.TestCase):
         run.save(path, manifest)
         with self.assertRaisesRegex(ValueError, "recorded flash digest"):
             self.qualify(self.a)
+
+    def test_historical_shared_manifest_still_binds_raw_files(self):
+        self.capture(self.a)
+        path = self.a.out / "capture.json"
+        manifest = json.loads(path.read_text())
+        del manifest["wire_receipt_sha256"]
+        run.save(path, manifest)
+        (self.a.out / "wire-receipt.json").unlink()
+        self.qualify(self.a)
+        wire = self.a.out / "wire.txt"
+        wire.write_text(wire.read_text().replace("RESET 1", "RESET 2"))
+        with self.assertRaisesRegex(ValueError, "recorded content mismatch"):
+            self.qualify(self.a)
+
+    def test_swapping_only_raw_wire_between_authenticated_runs(self):
+        self.capture(self.a)
+        self.capture(self.c)
+        for source, target in ((self.c, self.a), (self.a, self.c)):
+            with self.subTest(role=target.out.name):
+                wire = target.out / "wire.txt"
+                original = wire.read_bytes()
+                self.assertNotEqual(original, (source.out / "wire.txt").read_bytes())
+                # The normalized CS streams and refresh counts already agree.
+                run.compare(source.out / "wire.txt", wire)
+                shutil.copyfile(source.out / "wire.txt", wire)
+                flash = run.composed_sha256(target.firmware, "x3", target.cli)
+                with self.assertRaisesRegex(ValueError, "capture receipt"):
+                    run.verify_wire(target.out, flash)
+                wire.write_bytes(original)
 
     def test_check_only_changed_app(self):
         self.capture(self.c)

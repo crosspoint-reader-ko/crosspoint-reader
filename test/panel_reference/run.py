@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flash_image import check_flash, composed_sha256
 from reference import compare, pack, wire
+from wire_receipt import record_wire, verify_wire
 
 ui = Path(__file__).resolve().parents[1] / "ui_screens"
 sys.path.insert(0, str(ui))
@@ -168,9 +169,15 @@ def validate_run(out, scenario, expected, addr2line, firmware, permanent, flash_
             re.fullmatch(r"[0-9a-f]{64}", h) for h in tools.values()):
         raise ValueError("missing capture tool identities")
     observed.update(tools=tools, protocol=protocol())
+    # Earlier shared captures already pin both raw files in "files". New
+    # captures also pin the receipt that records the observed flash beside them.
+    if "wire_receipt_sha256" in manifest:
+        observed["wire_receipt_sha256"] = sha(out / "wire-receipt.json")
     if manifest != observed or sha(out / "emu/script.txt") != spec["script_sha256"]:
         raise ValueError("capture identity, workload or recorded content mismatch")
     check_flash(steps[0], flash_sha)
+    if "wire_receipt_sha256" in manifest:
+        verify_wire(out, flash_sha)
     validate_steps(steps, script, out / "emu")
     _, resets, triggers = wire(wire_path)
     console = records(out / "emu" / "console.jsonl")
@@ -262,7 +269,9 @@ def capture(a, expected):
     if (identity(a.firmware, a.source, a.base, a.addr2line) != expected or sha(a.out / "emu/script.txt") != spec["script_sha256"]
             or inputs != {"tools": tool_hashes(a), "protocol": protocol(), "media": staged_hashes(a.out, start)}):
         raise ValueError("capture inputs changed during execution")
-    save(a.out / "capture.json", {**expected, **spec, **inputs, "files": capture_files(a.out, a.scenario)})
+    record_wire(a.out, composed_sha256(a.firmware, "x3", a.cli))
+    save(a.out / "capture.json", {**expected, **spec, **inputs, "files": capture_files(a.out, a.scenario),
+                                  "wire_receipt_sha256": sha(a.out / "wire-receipt.json")})
 
 
 def comparison_inputs(manifest):

@@ -9,8 +9,9 @@ import struct
 import subprocess
 
 from keyboard import workload, heap_records
+from reference import require_distinct_wire
 from instructions import instruction_budget, scanning_ops
-from verify import composed_sha256, HERE, check_emulator_image, check_identity, distinct, panel_reference, read, require
+from verify import verify_wire, composed_sha256, HERE, check_emulator_image, check_identity, distinct, panel_reference, read, require
 
 p = argparse.ArgumentParser()
 for key in ('base_run', 'final_run', 'base_elf', 'final_elf', 'nm', 'dest'):
@@ -28,19 +29,24 @@ roles = (a.reference_role, "release")
 distinct({role: pins[role]["firmware"] for role in roles}, roles)
 ref = panel_reference(a.reference_root)
 require(a.base_run.resolve() != a.final_run.resolve(), "cannot compare a capture with itself")
-count, refreshes = ref.compare(a.base_run / "wire.txt", a.final_run / "wire.txt", 0x20 if a.panel == "x4" else 0x12)
+require_distinct_wire(a.base_run / "wire.txt", a.final_run / "wire.txt")
 for role, capture, elf in zip(roles, (a.base_run, a.final_run), (a.base_elf, a.final_elf)):
     image = check_identity(ref, role, pins[role], read(capture / "firmware-id.json"), a.addr2line)
     require(elf.resolve() == image / "firmware.elf", "wrong ELF for span attribution")
     events = ref.records(capture / "emu/run.jsonl")
     machine = "x4" if a.panel == "x4" else "x3"
-    check_emulator_image(events[0], image, composed_sha256(image, machine, a.cli))
+    flash_sha = composed_sha256(image, machine, a.cli)
+    check_emulator_image(events[0], image, flash_sha)
+    verify_wire(capture, flash_sha)
     workload(ref, capture, a.panel, read(a.reference_root / "goldens/keyboard.json"), events)
     _, resets, _ = ref.wire(capture / "wire.txt", 0x20 if a.panel == "x4" else 0x12)
     require(len(resets) == 1, "buffered route reset after boot")
     for _ in heap_records(capture / "heap.bin", resets, True):
         pass
     require(events[-1]["metrics"]["panel_refreshes"] == 15, "incomplete buffered-panel route")
+
+
+count, refreshes = ref.compare(a.base_run / "wire.txt", a.final_run / "wire.txt", 0x20 if a.panel == "x4" else 0x12)
 
 
 def pre_display(folder):

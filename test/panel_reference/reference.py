@@ -50,9 +50,13 @@ def pack(first, repeat, output):
             stream.write(data.encode())
 
 
-def compare(first, second, refresh_command=0x12):
+def require_distinct_wire(first, second):
     if first.samefile(second):
         raise ValueError("wire comparison requires two independent files")
+
+
+def compare(first, second, refresh_command=0x12):
+    require_distinct_wire(first, second)
     base, _, triggers = wire(first, refresh_command)
     tip, _, _ = wire(second, refresh_command)
     for index, (old, new) in enumerate(zip_longest(base, tip)):

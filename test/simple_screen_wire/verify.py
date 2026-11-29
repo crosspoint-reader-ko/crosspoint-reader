@@ -11,6 +11,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "panel_reference"))
 from flash_image import check_flash, composed_sha256
+from wire_receipt import verify_wire
+
 
 INTEGRATION_SOURCE = "3c2d128be1bcaa2b24922638e5b8c2b95f50e6df"
 ROLES = ("base", "release", "comparison")
@@ -95,6 +97,7 @@ def verify_case(ref, folder, spec, image, role, flash_sha):
     start = events[0]
     require(start["machine"] == "x3" and "uc8279.uc8253=off" not in start["qemu"], "wrong paced panel")
     check_emulator_image(start, image, flash_sha)
+    verify_wire(folder, flash_sha)
     console = ref.records(emu / "console.jsonl")
     frames, resets, refreshes = ref.wire(folder / "wire.txt")
     require(len(resets) == 1 and spec["refreshes"] == refreshes == events[-1]["metrics"]["panel_refreshes"],

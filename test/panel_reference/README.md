@@ -113,3 +113,19 @@ python3 "$ref/test_wire.py" --cc "${ADDR2LINE%addr2line}gcc" \
 The polling guest checks the hand-calculated digest. The interrupt guest sends one 99-byte row in 64-byte and 35-byte bursts, refills after the first TRANS_DONE interrupt and releases CS after the second. Neither step polls CMD. The observer reads the peripheral USR bit before accepting these operations. A separate guest acknowledges the interrupt prematurely and attempts to refill while USR is still set. The other negative guests trigger a peripheral busy drop, two early CS releases and stale FIFO reuse. Dropped or shortened payloads still issue a refresh and must fail byte comparison. `PanelReferenceReaders` runs the fast Python rejection checks. `ReaderPopupStripOriginRejection` checks that shifting the progress fill to the wrong strip fails the guarded pixel differential. Emulator scenarios and the decoded-image matrix run separately.
 
 For the extended FBF-2 evidence packet, run `python3 test/panel_reference/check_delivery.py /path/to/package` to check each completed workload against its own clock log and stream manifest. This works on the original round-two packet as well as the follow-up packet. The follow-up packet also runs the check from `drivers/audit-package.py`.
+
+
+## Raw wire receipts
+
+A capture producer calls `wire_receipt.record_wire` after the emulator exits
+successfully. It supplies the independent composed flash SHA-256. The receipt
+contains that digest and the SHA-256 of both `emu/run.jsonl` and the original
+`wire.txt`, including its reset timestamps. The writer requires a fresh receipt
+in the observer's actual output directory.
+
+Before comparing normalized CS records, call `wire_receipt.verify_wire` for
+each role with the expected image's composed SHA-256. Preserve the producer
+receipt with the trace. Earlier shared-runner captures carry the raw wire and
+journal digests in their original `capture.json` manifest and authenticate the
+observed flash from that pinned journal. Simple-screen captures require the
+producer receipt for every role.
