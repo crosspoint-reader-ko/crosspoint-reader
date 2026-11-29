@@ -167,11 +167,14 @@ endforeach()
 target_compile_definitions(ScreenBandChromeX3 PUBLIC TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528 PRIVATE APP_OWNER_PIXELS)
 
 if(NOT APPLE)
-  foreach(target BootSplashPixels ClockRolloverPixels ThemeTextPixels simple_compare_host)
-    target_link_options(${target} INTERFACE LINKER:--wrap=malloc LINKER:--wrap=calloc LINKER:--wrap=realloc)
-  endforeach()
+  # ScreenHeap.cpp defines the __wrap_* hooks, so the flags go only where it is linked.
+  # The libraries pass them as link items: targets that copy UiSceneTarget's
+  # LINK_OPTIONS without ScreenHeap.cpp must not receive them.
   foreach(target BootSplashPixels ClockRolloverPixels ThemeTextPixels)
     target_link_options(${target} PRIVATE LINKER:--wrap=malloc LINKER:--wrap=calloc LINKER:--wrap=realloc)
+  endforeach()
+  foreach(chrome ScreenBandChrome ScreenBandChromeX3)
+    target_link_libraries(${chrome} INTERFACE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
   endforeach()
 endif()
 
