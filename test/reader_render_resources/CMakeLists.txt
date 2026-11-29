@@ -73,14 +73,15 @@ if(TARGET ReaderPageTransfer)
         VERBATIM)
     endif()
     if(mode STREQUAL default AND XP_FFI_HOST_FEATURES MATCHES "(^|,)(display-panel|display-uc8253)(,|$)")
-      add_executable(ReaderResidentPreparation ResidentPreparation.cpp
-        ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
-      add_dependencies(ReaderResidentPreparation ResourceArchive_${mode})
-      target_include_directories(ReaderResidentPreparation PRIVATE
-        ${REPO_ROOT}/rust/crates/xp-ffi/include ${REPO_ROOT}/test/reader_lifecycle)
-      target_compile_options(ReaderResidentPreparation PRIVATE -UNDEBUG)
-      target_link_libraries(ReaderResidentPreparation PRIVATE ${archive})
-      add_test(NAME ReaderResidentPreparation COMMAND ReaderResidentPreparation)
+      foreach(fixture IN ITEMS ResidentPreparation DenseReplay)
+        add_executable(Reader${fixture} ${fixture}.cpp ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
+        add_dependencies(Reader${fixture} ResourceArchive_${mode})
+        target_include_directories(Reader${fixture} PRIVATE
+          ${REPO_ROOT}/rust/crates/xp-ffi/include ${REPO_ROOT}/test/reader_lifecycle)
+        target_compile_options(Reader${fixture} PRIVATE -UNDEBUG)
+        target_link_libraries(Reader${fixture} PRIVATE ${archive})
+        add_test(NAME Reader${fixture} COMMAND Reader${fixture})
+      endforeach()
     endif()
     add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp
       ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)

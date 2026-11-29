@@ -39,6 +39,29 @@ const LAST: u16 = TWO_BIT - 1;
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(core::mem::size_of::<FrozenGlyph>() == 12);
 
+// The overflow pass packs positions from the front, shared bitmap descriptors from the back.
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct Position {
+    left: i16,
+    top: i16,
+    glyph: u16,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+struct Bitmap {
+    bits: *const u8,
+    width: u8,
+    height: u8,
+    two_bit: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Records {
+    Buffered,
+    Linked,
+    Packed,
+}
+
 const FONT_SLOTS: usize = 8;
 const RECORD_BYTES: usize = CAPACITY * core::mem::size_of::<Entry>();
 const INDEX_OFFSET: usize = RECORD_BYTES + FONT_SLOTS * core::mem::size_of::<i32>();
@@ -51,10 +74,10 @@ pub(crate) struct GrayPlan {
 struct Index {
     heads: [u16; 7],
     tails: [u16; 7],
-    fonts: usize,
+    descriptors: usize,
     count: usize,
     valid: Cell<bool>,
-    frozen: bool,
+    records: Records,
     capacity_exceeded: bool,
     captured: u32,
     body_bottom: i32,
@@ -70,10 +93,10 @@ impl GrayPlan {
                 .write(Index {
                     heads: [NONE; 7],
                     tails: [NONE; 7],
-                    fonts: 0,
+                    descriptors: 0,
                     count: 0,
                     valid: Cell::new(false),
-                    frozen: false,
+                    records: Records::Buffered,
                     capacity_exceeded: false,
                     captured: 0,
                     body_bottom: 0,
@@ -97,7 +120,21 @@ impl GrayPlan {
         self.index().valid.get()
     }
     pub(crate) fn freeze_bitmaps(&mut self) {
-        self.index_mut().frozen = true;
+        self.index_mut().records = Records::Linked;
+    }
+
+    pub(crate) fn retry_packed(&mut self) -> bool {
+        let index = self.index_mut();
+        if !index.capacity_exceeded || index.records != Records::Linked {
+            return false;
+        }
+        index.records = Records::Packed;
+        index.count = 0;
+        index.descriptors = 0;
+        index.capacity_exceeded = false;
+        index.body_bottom = 0;
+        index.valid.set(false);
+        true
     }
     pub(crate) unsafe fn current(&self, owner: *const Owner) -> bool {
         self.valid()
@@ -150,7 +187,7 @@ impl GrayPlan {
         if start >= end {
             return;
         }
-        if self.index().frozen {
+        if self.index().records != Records::Buffered {
             let (Ok(left), Ok(top)) = (left.try_into(), top.try_into()) else {
                 self.invalidate();
                 return;
@@ -160,6 +197,19 @@ impl GrayPlan {
             } else {
                 0
             };
+            if self.index().records == Records::Packed {
+                self.add_packed(
+                    left,
+                    top,
+                    Bitmap {
+                        bits: bits.data,
+                        width: glyph.width,
+                        height: glyph.height,
+                        two_bit: format == TWO_BIT,
+                    },
+                );
+                return;
+            }
             let record = FrozenGlyph {
                 bits: bits.data,
                 left,
@@ -191,15 +241,15 @@ impl GrayPlan {
             return;
         }
         let fonts = self.storage.as_ptr().add(RECORD_BYTES).cast::<i32>();
-        let font_index = match slice::from_raw_parts(fonts, self.index().fonts)
+        let font_index = match slice::from_raw_parts(fonts, self.index().descriptors)
             .iter()
             .position(|id| *id == font)
         {
             Some(i) => i,
-            None if self.index().fonts < FONT_SLOTS => {
-                fonts.add(self.index().fonts).write(font);
-                self.index_mut().fonts += 1;
-                self.index().fonts - 1
+            None if self.index().descriptors < FONT_SLOTS => {
+                fonts.add(self.index().descriptors).write(font);
+                self.index_mut().descriptors += 1;
+                self.index().descriptors - 1
             }
             None => {
                 self.index().valid.set(false);
@@ -231,6 +281,79 @@ impl GrayPlan {
             self.index_mut().count += 1;
         }
     }
+    unsafe fn bitmap(&self, id: usize) -> *mut Bitmap {
+        self.storage
+            .as_ptr()
+            .add(RECORD_BYTES)
+            .cast::<Bitmap>()
+            .sub(id + 1)
+    }
+
+    #[inline(never)]
+    unsafe fn add_packed(&mut self, left: i16, top: i16, bitmap: Bitmap) {
+        let count = self.index().count;
+        let descriptors = self.index().descriptors;
+        let positions = self.storage.as_ptr().cast::<Position>();
+        let last = count
+            .checked_sub(1)
+            .map(|i| usize::from((*positions.add(i)).glyph));
+        let id = last
+            .filter(|&i| *self.bitmap(i) == bitmap)
+            .or_else(|| (0..descriptors).find(|&i| *self.bitmap(i) == bitmap))
+            .unwrap_or(descriptors);
+        let next = descriptors + usize::from(id == descriptors);
+        if (count + 1) * core::mem::size_of::<Position>() + next * core::mem::size_of::<Bitmap>()
+            > RECORD_BYTES
+        {
+            self.index_mut().capacity_exceeded = true;
+            self.invalidate();
+            return;
+        }
+        if id == descriptors {
+            self.bitmap(id).write(bitmap);
+            self.index_mut().descriptors = next;
+        }
+        positions.add(count).write(Position {
+            left,
+            top,
+            glyph: id as u16,
+        });
+        self.index_mut().count += 1;
+    }
+
+    #[inline(never)]
+    unsafe fn replay_packed(&self, t: &xp_core::glyph::GlyphTarget, surface: &mut Surface<'_>) {
+        for p in slice::from_raw_parts(self.storage.as_ptr().cast::<Position>(), self.index().count)
+        {
+            let bitmap = *self.bitmap(usize::from(p.glyph));
+            let left = i32::from(p.left);
+            let top = i32::from(p.top);
+            let (start, end) = xp_core::strip::row_bounds(
+                t,
+                Clip {
+                    left,
+                    top,
+                    right: left + i32::from(bitmap.width),
+                    bottom: top + i32::from(bitmap.height),
+                },
+            );
+            if end > t.origin_y && start < t.origin_y + t.rows {
+                let len = (usize::from(bitmap.width)
+                    * usize::from(bitmap.height)
+                    * if bitmap.two_bit { 2 } else { 1 })
+                .div_ceil(8);
+                surface.draw_bitmap_at(
+                    slice::from_raw_parts(bitmap.bits, len),
+                    p.left,
+                    p.top,
+                    bitmap.width,
+                    bitmap.height,
+                    bitmap.two_bit,
+                );
+            }
+        }
+    }
+
     #[inline(never)]
     pub(crate) unsafe fn replay(&mut self) -> bool {
         if !self.index().valid.get() {
@@ -256,7 +379,11 @@ impl GrayPlan {
         }
         let bytes = slice::from_raw_parts_mut(t.buffer, t.buffer_len as usize);
         let mut surface = Surface::from_validated(t, bytes);
-        if self.index().frozen {
+        if self.index().records == Records::Packed {
+            self.replay_packed(t, &mut surface);
+            return true;
+        }
+        if self.index().records == Records::Linked {
             let mut index = self.index().heads[(t.origin_y / 80) as usize];
             while index != NONE && index != LAST {
                 let g = *self

@@ -23,6 +23,7 @@ pub struct Callbacks {
     page_query: unsafe extern "C" fn(*mut c_void, u8) -> u32,
     page_command: unsafe extern "C" fn(*mut c_void, u8, u32),
     log: unsafe extern "C" fn(*mut c_void, u8, *const u8, usize),
+    paint_footer: Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>,
 }
 impl render_resources::PhysicalResources for Callbacks {
     unsafe fn prewarm_begin(&self, p: *mut FontScan, _: abi::FontOwner) -> bool {
@@ -92,7 +93,10 @@ impl renderer::Context for Callbacks {
         use_status: impl FnOnce(&renderer::StatusPainter<'_>) -> bool,
     ) -> bool {
         self.command(Kind::Status, if attempt { 3 } else { 0 });
-        let result = use_status(&|_| {
+        let result = use_status(&|target| {
+            if let Some(paint) = self.paint_footer {
+                unsafe { paint(self.context, core::ptr::from_mut(target).cast()) };
+            }
             self.command(Kind::Status, 2);
             true
         });

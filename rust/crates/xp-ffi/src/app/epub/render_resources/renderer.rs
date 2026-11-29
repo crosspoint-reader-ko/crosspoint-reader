@@ -228,6 +228,9 @@ impl<P: physical::Physical, C: Context> Call<'_, P, C> {
         }
         let page = self.frame.owner.frame.page.get();
         unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
+        if plan.retry_packed() {
+            unsafe { gray::prepare(&mut plan, self.frame.arena, page.font, page.left, page.top) };
+        }
         if !plan.valid() {
             return Err(if plan.capacity_exceeded() {
                 Refusal::PlanCapacity

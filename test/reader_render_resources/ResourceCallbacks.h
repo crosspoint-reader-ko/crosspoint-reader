@@ -15,6 +15,7 @@ struct ResourceCallbacks {
   uint32_t (*pageQuery)(void*, uint8_t);
   void (*pageCommand)(void*, uint8_t, uint32_t);
   void (*log)(void*, uint8_t, const uint8_t*, size_t);
+  void (*paintFooter)(void*, void*) = nullptr;
 };
 extern "C" void* xp_epub_test_render_resources_create();
 extern "C" void xp_epub_test_render_resources_destroy(void*);
