@@ -271,6 +271,22 @@ fn source_misses_and_generation_reject_before_dereference() {
 }
 
 #[test]
+fn page_shade_skips_overlay_gray_planes() {
+    for (plane, absolute, changed) in [(1, 0, false), (2, 0, false), (1, 1, true), (0, 0, true)] {
+        let mut buffer = [0u8; 96];
+        let mut t = target(&mut buffer);
+        t.plane = plane;
+        t.absolute = absolute;
+        Surface::new(&t, &mut buffer).unwrap().shade(0, 0, 16, 16);
+        assert_eq!(
+            buffer.iter().any(|&b| b != 0),
+            changed,
+            "plane {plane} absolute {absolute}"
+        );
+    }
+}
+
+#[test]
 fn page_shade_matches_pixels_at_byte_clip_and_strip_edges() {
     for orientation in 0..4 {
         for origin in [0, 3, 23] {
