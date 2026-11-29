@@ -247,7 +247,7 @@ impl State {
             2 => (5, value),
             4 => (6, value),
             5 => (5, value),
-            6 => (8, (value.clamp(5, 40) - 5) / 5),
+            6 => (9, value.min(40) / 5),
             _ => return Edit::default(),
         };
         Edit {
@@ -262,7 +262,7 @@ impl State {
 pub fn choice(field: u8, index: u8) -> u8 {
     match field {
         1 => 50 + index.min(6) * 25,
-        6 => 5 + index.min(7) * 5,
+        6 => index.min(8) * 5,
         _ => index,
     }
 }

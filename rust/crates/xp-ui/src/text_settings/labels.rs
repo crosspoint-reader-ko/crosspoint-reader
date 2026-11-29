@@ -144,8 +144,8 @@ pub fn label(language: u8, kind: u8, index: u8, value: u8, scratch: &mut [u8]) -
             }
             5 => ALIGNS.get(v).copied(),
             6 => {
-                if value < 8 {
-                    return number(5 + value * 5, false, scratch);
+                if value < 9 {
+                    return number(value * 5, false, scratch);
                 } else {
                     None
                 }

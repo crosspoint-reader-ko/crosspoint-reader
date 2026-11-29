@@ -112,7 +112,7 @@ static_assert(FIELDS[XP_UI_TEXT_EMBEDDED] == &CrossPointSettings::embeddedStyle)
 static_assert(FIELDS[XP_UI_TEXT_ANTIALIASING] == &CrossPointSettings::textAntiAliasing);
 static_assert(CrossPointSettings::WORD_SPACING_MIN == 50 && CrossPointSettings::WORD_SPACING_MAX == 200 &&
               CrossPointSettings::WORD_SPACING_STEP == 25);
-static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 5 && CrossPointSettings::SCREEN_MARGIN_MAX == 40 &&
+static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 0 && CrossPointSettings::SCREEN_MARGIN_MAX == 40 &&
               CrossPointSettings::SCREEN_MARGIN_STEP == 5);
 }  // namespace
 TextSettingsActivity::TextSettingsActivity(GfxRenderer& renderer, MappedInputManager& input,

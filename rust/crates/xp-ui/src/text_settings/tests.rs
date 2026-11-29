@@ -98,7 +98,8 @@ fn edits_match_settings_encoding() {
         }
     }
     assert_eq!(choice(Field::Word as u8, 6), 200);
-    assert_eq!(choice(Field::Margin as u8, 7), 40);
+    assert_eq!(choice(Field::Margin as u8, 0), 0);
+    assert_eq!(choice(Field::Margin as u8, 8), 40);
 }
 #[test]
 fn labels_borrow_i18n_and_localize() {
