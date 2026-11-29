@@ -50,7 +50,23 @@ pub fn newer(available: bool, current: &[u8], latest: &[u8]) -> bool {
             l = &l[1..];
         }
     }
+    // Korean builds: X.Y.Z-ko.N, a missing suffix counts as ko.0.
+    let (ck, lk) = (korean(c), korean(l));
+    if ck != lk {
+        return lk > ck;
+    }
     current.windows(3).any(|w| w == b"-rc")
+}
+
+fn korean(suffix: &[u8]) -> u32 {
+    let Some(at) = suffix.windows(4).position(|w| w == b"-ko.") else {
+        return 0;
+    };
+    let mut value = 0u32;
+    for &byte in suffix[at + 4..].iter().take_while(|b| b.is_ascii_digit()) {
+        value = value.saturating_mul(10).saturating_add(u32::from(byte - b'0'));
+    }
+    value
 }
 
 /// ESP ROM crc32_le(UINT32_MAX, little_endian_seq, 4).
@@ -83,5 +99,15 @@ mod tests {
         }
         assert!(newer(true, b"1.2.3-rc+hash", b"1.2.3"));
         assert!(!newer(true, b"1.2.3-dev-branch-sha", b"1.2.3"));
+    }
+    #[test]
+    fn korean_suffix() {
+        assert!(newer(true, b"2.1.0-ko.0", b"2.1.0-ko.1"));
+        assert!(!newer(true, b"2.1.0-ko.1", b"2.1.0-ko.0"));
+        assert!(newer(true, b"2.0.0-ko.2", b"2.1.0-ko.0"));
+        assert!(!newer(true, b"2.1.0-ko.0", b"2.1.0"));
+        assert!(newer(true, b"2.1.0-ko.0-rc+abc1234", b"2.1.0-ko.0"));
+        assert!(!newer(true, b"2.1.0-ko.0-rc+abc1234", b"2.0.0-ko.2"));
+        assert!(newer(true, b"2.1.0-ko.12", b"2.1.0-ko.13"));
     }
 }

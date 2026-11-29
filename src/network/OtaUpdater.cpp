@@ -13,7 +13,8 @@
 #include "FirmwareFlasher.h"
 
 namespace {
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
+constexpr char latestReleaseUrl[] =
+    "https://api.github.com/repos/crosspoint-reader-ko/crosspoint-reader-ko/releases/latest";
 struct Context {
   std::string& latest;
   std::string& url;
