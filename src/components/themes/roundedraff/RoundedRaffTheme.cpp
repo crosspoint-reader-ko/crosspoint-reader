@@ -73,7 +73,6 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   const int hintHeight = RoundedRaffMetrics::values.buttonHintsHeight - 10;  // 30px total guide height
   const int groupWidth = (pageWidth - sidePadding * 2 - groupGap) / 2;
   const int hintY = pageHeight - hintHeight - bottomMargin;
-  const int textY = hintY + (hintHeight - renderer.getLineHeight(kGuideFontId)) / 2;
 
   if (renderer.getRenderMode() != GfxRenderer::BW && !renderer.grayPlanesAreAbsolute()) {
     renderer.fillRect(sidePadding, hintY, groupWidth, hintHeight, true);
@@ -90,6 +89,7 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   constexpr bool copyLabels = true;
   constexpr bool measureLabels = true;
 #endif
+  const int textY = measureLabels ? hintY + (hintHeight - renderer.getLineHeight(kGuideFontId)) / 2 : 0;
   // The frozen presentation owns its labels through every band.
   const std::string backCopy = copyLabels && !backDisabled ? std::string(btn1) : "";
   const std::string selectCopy = copyLabels && btn2 && *btn2 ? std::string(btn2) : "";

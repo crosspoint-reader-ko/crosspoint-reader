@@ -11,6 +11,9 @@ struct PreparedStatusPreview {
   const char* caption = nullptr;
   int hintsHeight = 0;
   int captionY = 0;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  int batteryIconY = 0;
+#endif
   int statusHeight = 0;
   struct Metrics {
     int horizontalMargin, batteryWidth, batteryHeight;

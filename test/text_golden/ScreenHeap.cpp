@@ -1,10 +1,12 @@
 #include "ScreenHeap.h"
 
 #include <unistd.h>
+#include <xp_ffi.h>
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <new>
 #ifdef __APPLE__
@@ -12,10 +14,10 @@
 #endif
 
 extern "C" size_t xp_test_allocation_attempts();
+extern "C" size_t xp_test_text_measurements();
 
 namespace {
 bool band, preparing, failed;
-const char* watchedWidth;
 size_t totalBytes, requests, allowed = std::numeric_limits<size_t>::max(), rustBefore;
 
 struct Request {
@@ -23,7 +25,7 @@ struct Request {
   size_t count, size;
 };
 Request sequence[16384];
-size_t sequenceSize;
+size_t sequenceSize, measurementsBefore;
 bool observing;
 void observe(char kind, size_t count, size_t size) {
   if (!observing) return;
@@ -41,6 +43,18 @@ void rejectCAllocation() {
 }
 
 void* rawMalloc(size_t bytes);
+void* outstanding[1024];
+size_t liveCount;
+
+void release(void* p) {
+  for (size_t i = 0; i < liveCount; ++i) {
+    if (outstanding[i] == p) {
+      outstanding[i] = outstanding[--liveCount];
+      break;
+    }
+  }
+  std::free(p);
+}
 
 void* allocate(size_t bytes, bool checked) {
   observe(checked ? 'N' : 'n', 1, bytes);
@@ -57,16 +71,23 @@ void* allocate(size_t bytes, bool checked) {
       failed = true;
       return nullptr;
     }
+  }
+  void* p = rawMalloc(bytes ? bytes : 1);
+  if (preparing && p) {
+    if (liveCount == std::size(outstanding)) std::abort();
+    outstanding[liveCount++] = p;
     totalBytes += bytes;
   }
-  return rawMalloc(bytes ? bytes : 1);
+  return p;
 }
 }  // namespace
 
 namespace screenHeap {
-void watchWidth(const char* label) { watchedWidth = label; }
-void measuredWidth(const char* label) {
-  if (band && watchedWidth && label && std::strcmp(watchedWidth, label) == 0) std::abort();
+void measured(const char* operation) {
+  if (band) {
+    std::fprintf(stderr, "%s measurement during band paint\n", operation);
+    std::abort();
+  }
 }
 void beginSequence() {
   sequenceSize = 0;
@@ -74,6 +95,7 @@ void beginSequence() {
 }
 void printSequence() {
   observing = false;
+  std::printf("TRACE %zu\n", sequenceSize);
   for (size_t i = 0; i < sequenceSize; ++i) {
     std::printf("%c %zu %zu\n", sequence[i].kind, sequence[i].count, sequence[i].size);
   }
@@ -83,8 +105,10 @@ void beginBand() {
   band = true;
   preparing = false;
   rustBefore = xp_test_allocation_attempts();
+  measurementsBefore = xp_test_text_measurements();
 }
 void endBand() {
+  if (band && measurementsBefore != xp_test_text_measurements()) measured("Rust text");
   if (band && rustBefore != xp_test_allocation_attempts()) {
     std::fprintf(stderr, "Rust heap request during band paint\n");
     std::abort();
@@ -102,6 +126,15 @@ void failAfter(size_t count) { allowed = count; }
 size_t preparationRequests() { return requests; }
 size_t heldBytes() { return totalBytes; }
 bool injected() { return failed; }
+void requireReleased() {
+  if (!liveCount) return;
+  // Only the shared bidi workspace can outlive the screen. Check its actual pointer.
+  void* bidi = xp_native_bidi_acquire(XP_BIDI_WORKSPACE_SIZE, XP_BIDI_WORKSPACE_ALIGNMENT);
+  if (bidi) xp_native_bidi_release();
+  if (liveCount == 1 && outstanding[0] == bidi) return;
+  std::fprintf(stderr, "Preparation allocation survived owner teardown\n");
+  std::abort();
+}
 }  // namespace screenHeap
 
 void* operator new(size_t n) {
@@ -111,10 +144,10 @@ void* operator new(size_t n) {
 void* operator new[](size_t n) { return ::operator new(n); }
 void* operator new(size_t n, const std::nothrow_t&) noexcept { return allocate(n, true); }
 void* operator new[](size_t n, const std::nothrow_t&) noexcept { return allocate(n, true); }
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete[](void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
-void operator delete[](void* p, size_t) noexcept { std::free(p); }
+void operator delete(void* p) noexcept { release(p); }
+void operator delete[](void* p) noexcept { release(p); }
+void operator delete(void* p, size_t) noexcept { release(p); }
+void operator delete[](void* p, size_t) noexcept { release(p); }
 
 #ifdef __APPLE__
 namespace {

@@ -200,6 +200,16 @@ pub unsafe extern "C" fn xp_textm_resolve_font(
 }
 
 use xp_core::textm::native::{Engine, Provider};
+
+#[cfg(feature = "app-test")]
+static MEASUREMENTS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(feature = "app-test")]
+#[no_mangle]
+pub extern "C" fn xp_test_text_measurements() -> usize {
+    MEASUREMENTS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 unsafe fn bytes<'a>(data: *const u8, len: usize) -> &'a [u8] {
     if len == 0 {
         &[]
@@ -220,6 +230,8 @@ pub unsafe extern "C" fn xp_native_advance(
     direction: i32,
     layout: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     Engine::new(*p).advance(
         id,
         bytes(data, len),
@@ -244,6 +256,8 @@ pub unsafe extern "C" fn xp_native_width(
     style: u8,
     direction: i32,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     Engine::new(*p).width(id, bytes(data, len), style, direction)
 }
 /// # Safety
@@ -256,12 +270,16 @@ pub unsafe extern "C" fn xp_native_resolve(
     len: usize,
     style: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     Engine::new(*p).resolve(id, bytes(data, len), style)
 }
 /// # Safety
 /// See xp_native_advance.
 #[no_mangle]
 pub unsafe extern "C" fn xp_native_space(p: *const Provider, id: i32, style: u8) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let e = Engine::new(*p);
     if !e.exists(id) {
         (*p).report(
@@ -282,6 +300,8 @@ pub unsafe extern "C" fn xp_native_gap(
     right: u32,
     style: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let e = Engine::new(*p);
     e.gap(id, left, right, style)
 }
@@ -296,6 +316,8 @@ pub unsafe extern "C" fn xp_native_kern(
     style: u8,
     tracking: i8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let e = Engine::new(*p);
     if e.exists(id) {
         textm::kerning(&mut e.face(id), left, right, style, tracking)
@@ -314,6 +336,8 @@ pub unsafe extern "C" fn xp_native_codepoint(
     advance: *mut i32,
     top: *mut i32,
 ) -> u8 {
+    #[cfg(feature = "app-test")]
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let e = Engine::new(*p);
     if let Some((a, t)) = textm::codepoint_metrics(&mut e.face(id), cp, style) {
         *advance = a;

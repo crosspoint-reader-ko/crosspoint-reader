@@ -7,6 +7,8 @@
 
 #include "PreparedTextLines.h"
 
+#if defined(XP_APP_TEST) || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
+
 namespace {
 // A successful acquire retains the shared workspace for subsequent draws.
 bool prepareBidi(const char* text) {
@@ -41,8 +43,8 @@ bool PreparedUiLabel::allocateLines(size_t capacity, size_t lines) {
   return true;
 }
 
-bool PreparedUiLabel::preparePlain(int id, int x, int y, const char* text, bool ink, EpdFontFamily::Style weight,
-                                   bool clockwise) {
+bool PreparedUiLabel::preparePlain(const GfxRenderer& renderer, int id, int x, int y, const char* text, bool ink,
+                                   EpdFontFamily::Style weight, bool clockwise) {
   count = 0;
   if (!text || !*text) return true;
   if (!clockwise && !prepareBidi(text)) return false;
@@ -53,7 +55,7 @@ bool PreparedUiLabel::preparePlain(int id, int x, int y, const char* text, bool 
   const size_t length = strlen(text) + 1;
   if (!allocateLines(length, 1)) return false;
   memcpy(bytes, text, length);
-  positions[0] = {x, y};
+  place(renderer, 0, x, y, bytes);
   count = 1;
   return true;
 }
@@ -62,7 +64,11 @@ bool PreparedUiLabel::layout(const GfxRenderer& renderer, const char* text, int 
   if (!prepareBidi(text)) return false;
   Measurement measurement{renderer, font, style};
   if (!rotated && measurement.width(&measurement, text) <= limit) {
-    return preparePlain(font, 0, 0, text, black, style, false);
+    const size_t length = strlen(text) + 1;
+    if (!allocateLines(length, 1)) return false;
+    memcpy(bytes, text, length);
+    count = 1;
+    return true;
   }
   const size_t length = strlen(text);
   const size_t capacity = PreparedTextLines::capacity(length, wrap ? maxLines : 1);
@@ -75,7 +81,7 @@ bool PreparedUiLabel::prepare(const GfxRenderer& renderer, const XpUiCommand& co
   count = 0;
   const auto& rect = command.rect;
   if (!command.max_lines) {
-    return preparePlain(command.font, rect.x, rect.y, text, command.paint != 1,
+    return preparePlain(renderer, command.font, rect.x, rect.y, text, command.paint != 1,
                         static_cast<EpdFontFamily::Style>(command.style), clockwise);
   }
   if (!text || !*text || rect.w <= 0 || rect.h <= 0) return true;
@@ -93,16 +99,16 @@ bool PreparedUiLabel::prepare(const GfxRenderer& renderer, const XpUiCommand& co
     int y = rect.y + width;
     if (align == freeink::ui::TextAlign::Center) y = rect.y + (rect.h + width) / 2;
     if (align == freeink::ui::TextAlign::Right) y = rect.y + rect.h;
-    positions[0] = {rect.x + std::max(0, (rect.w - height) / 2), y};
+    place(renderer, 0, rect.x + std::max(0, (rect.w - height) / 2), y, line);
     return true;
   }
   int y = rect.y + std::max(0, (rect.h - static_cast<int>(count) * height) / 2);
   for (size_t i = 0; i < count; ++i) {
-    Position& p = positions[i];
-    p = {rect.x, y};
+    int x = rect.x;
+    int lineY = y;
     if (align != freeink::ui::TextAlign::Left) {
       const int space = std::max(0, rect.w - renderer.getTextWidth(font, line, style));
-      p.x += (align == freeink::ui::TextAlign::Center) ? space / 2 : space;
+      x += (align == freeink::ui::TextAlign::Center) ? space / 2 : space;
     }
     if (align == freeink::ui::TextAlign::Center && *line >= '0' && *line <= '9' && line[1] == '\0') {
       const auto& fonts = renderer.getFontMap();
@@ -110,11 +116,12 @@ bool PreparedUiLabel::prepare(const GfxRenderer& renderer, const XpUiCommand& co
       if (family != fonts.end()) {
         const auto glyph = family->second.getGlyph(static_cast<uint32_t>(*line), style);
         if (glyph && glyph->width && glyph->height && glyph->width <= rect.w && glyph->height <= rect.h) {
-          p.x = rect.x + (rect.w - glyph->width) / 2 - glyph->left;
-          p.y = rect.y + (rect.h - glyph->height) / 2 + glyph->top - renderer.getFontAscenderSize(font);
+          x = rect.x + (rect.w - glyph->width) / 2 - glyph->left;
+          lineY = rect.y + (rect.h - glyph->height) / 2 + glyph->top - renderer.getFontAscenderSize(font);
         }
       }
     }
+    place(renderer, i, x, lineY, line);
     line += strlen(line) + 1;
     y += height;
   }
@@ -137,19 +144,26 @@ bool PreparedUiLabel::prepareNative(const GfxRenderer& renderer, int id, const c
   for (size_t i = 0; i < count; ++i) {
     int x = box.x;
     if (box.centerWidth) x += (box.centerWidth - renderer.getTextWidth(font, line, style)) / 2;
-    positions[i] = {x, y};
+    place(renderer, i, x, y, line);
     y += step;
     line += strlen(line) + 1;
   }
   return true;
 }
 
+void PreparedUiLabel::place(const GfxRenderer& renderer, size_t index, int x, int y, const char* line) {
+  const int resolved = renderer.resolveTextFontId(font, line, style);
+  positions[index] = {x, y + renderer.glyphBaseline(font, resolved, rotated), resolved};
+}
+
 void PreparedUiLabel::draw(const GfxRenderer& renderer) const {
   const char* line = bytes;
   for (size_t i = 0; i < count; ++i) {
     const auto pos = positions[i];
-    renderer.drawGlyphRun(font, pos.x, pos.y, line, black, style,
-                          rotated ? BidiUtils::BidiBaseDir::LTR : BidiUtils::BidiBaseDir::AUTO, 0, rotated);
+    if (*line)
+      renderer.drawPositionedGlyphRun(pos.font, pos.font != font, pos.x, pos.y, line, black, style,
+                                      rotated ? BidiUtils::BidiBaseDir::LTR : BidiUtils::BidiBaseDir::AUTO, 0, rotated);
     line += strlen(line) + 1;
   }
 }
+#endif

@@ -10,7 +10,8 @@ class PreparedUiLabel {
     int x, y, centerWidth, height;
   };
   bool prepareNative(const GfxRenderer& renderer, int font, const char* text, int limit, const NativeBox& box);
-  bool preparePlain(int font, int x, int y, const char* text, bool black, EpdFontFamily::Style style, bool rotated);
+  bool preparePlain(const GfxRenderer& renderer, int font, int x, int y, const char* text, bool black,
+                    EpdFontFamily::Style style, bool rotated);
   bool prepare(const GfxRenderer& renderer, const XpUiCommand& command, const char* text, bool clockwise = false);
   void draw(const GfxRenderer& renderer) const;
 
@@ -18,8 +19,9 @@ class PreparedUiLabel {
   bool allocateLines(size_t capacity, size_t lines);
   bool layout(const GfxRenderer& renderer, const char* text, int limit, int maxLines, bool wrap);
   struct Position {
-    int x, y;
+    int x, y, font;
   };
+  void place(const GfxRenderer& renderer, size_t index, int x, int y, const char* line);
   // A single allocation holds the coordinates followed by the packed UTF-8 lines.
   std::unique_ptr<Position[]> positions;
   char* bytes = nullptr;

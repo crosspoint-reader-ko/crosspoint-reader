@@ -31,6 +31,7 @@ class HalDisplay {
   std::array<uint8_t, BUFFER_SIZE> pixels{};
   uint8_t* getFrameBuffer() { return pixels.data(); }
 #ifdef TEST_THEME_PROFILES
+  uint8_t* capturedAtRefresh = nullptr;
   uint16_t profileWidth = DISPLAY_WIDTH, profileHeight = DISPLAY_HEIGHT;
   uint16_t getDisplayWidth() const { return profileWidth; }
   uint16_t getDisplayHeight() const { return profileHeight; }
@@ -57,6 +58,9 @@ class HalDisplay {
       std::fputs("owner differential failed: displayed frame bytes\n", stderr);
       std::exit(1);
     }
+#ifdef TEST_THEME_PROFILES
+    if (capturedAtRefresh) std::memcpy(capturedAtRefresh, pixels.data(), getBufferSize());
+#endif
     ++refreshes;
 #ifdef TEST_DISPLAY_CALLBACK
     testDisplayCallback();

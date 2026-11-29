@@ -161,6 +161,12 @@ class GfxRenderer {
   void glyphSource(const EpdFontData* font, XpGlyphSource& source) const;
   void drawGlyphRun(int fontId, int x, int y, const char* text, bool black, EpdFontFamily::Style style,
                     BidiUtils::BidiBaseDir baseDir, int8_t tracking, bool rotated) const;
+#if defined(XP_APP_TEST) || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
+  int glyphBaseline(int fontId, int resolvedFontId, bool rotated) const;
+  void drawPositionedGlyphRun(int resolvedFontId, bool fallback, int x, int baselineY, const char* text, bool black,
+                              EpdFontFamily::Style style, BidiUtils::BidiBaseDir baseDir, int8_t tracking,
+                              bool rotated) const;
+#endif
   int resolveTextFontId(int fontId, const char* text, EpdFontFamily::Style style) const;
 
   // Batch-load `text`'s glyphs into an SD-card font's resident mini tables

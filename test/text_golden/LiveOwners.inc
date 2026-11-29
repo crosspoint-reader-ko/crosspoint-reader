@@ -72,6 +72,7 @@ static void checkRestored() {
   assert(!page.glyphs.strip && page.glyphs.buffer == fixtureDisplay->getFrameBuffer());
   const auto* fonts = fixtureRenderer->getFontMap().raw();
   assert(liveChecked == 0);
+  screenHeap::requireReleased();
   if (heldFontCapture) {
     assert(!xp_font_screen_begin(fonts));
     assert(xp_font_screen_end(fonts));

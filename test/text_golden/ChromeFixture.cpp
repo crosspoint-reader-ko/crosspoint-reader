@@ -133,9 +133,10 @@ void compareChromeBands(GfxRenderer& renderer, HalDisplay& display, const XpUiSc
       assert(!frame.prepareBands());
       assert(frame.paintBuffered());
       require(display.pixels == expected, "arbitrary-band base pixels");
-      assert(!frame.paintBand({}) && frame.prepareBands());
+      assert(frame.prepareBands());
       const auto clocks = halClock.samples, batteries = powerManager.samples, charges = gpio.samples;
       comparePhysicalRows(renderer, display, [&](const XpGlyphTarget& target) { return frame.paintBand(target); });
+      assert(!frame.paintBand({}));
       assert(clocks == halClock.samples && batteries == powerManager.samples && charges == gpio.samples);
     }
   }
@@ -204,6 +205,7 @@ void runAppPixelMatrix(GfxRenderer& renderer, HalDisplay& display, const char* s
         }
         const bool accepted = f != Fault::Buffered && f != Fault::FallbackRejected;
         render();
+        if (f == Fault::Text) injected += screenHeap::injected();
         require(xp_test_scene_publications() == beforePublication + unsigned(accepted), "App publication count");
         require(injected == unsigned(f != Fault::None) + unsigned(f == Fault::FallbackRejected),
                 "App injection reached");
@@ -215,20 +217,28 @@ void runAppPixelMatrix(GfxRenderer& renderer, HalDisplay& display, const char* s
         require(equalBands == comparisons - unsigned(f == Fault::LastMismatch || f == Fault::FirstMismatch),
                 "App matching bands");
         require(completed == unsigned(f == Fault::None), "App completed frame");
-        require(errors == unsigned(f == Fault::Scratch || f == Fault::LastMismatch || f == Fault::Band ||
-                                   f == Fault::FirstMismatch || f == Fault::Fonts),
+        require(errors == unsigned(f == Fault::Text || f == Fault::Scratch || f == Fault::LastMismatch ||
+                                   f == Fault::Band || f == Fault::FirstMismatch || f == Fault::Fonts),
                 "App failure log");
         checkRestored();
       };
       paint(Fault::None);
       recordOwnerReference(screen, orientation, inverted, expected);
-      if (orientation == 0 && !inverted)
+      if (orientation == 0 && !inverted) {
+        const auto requests = screenHeap::preparationRequests();
+        require(requests > 0, "App text prepared");
+        for (size_t i = 0; i < requests; ++i) {
+          screenHeap::failAfter(i);
+          paint(Fault::Text);
+        }
+        screenHeap::failAfter(SIZE_MAX);
         for (auto f : {Fault::Presentation, Fault::Header, Fault::Scratch, Fault::Fonts, Fault::Buffered,
                        Fault::FallbackRejected, Fault::Band, Fault::FirstMismatch, Fault::LastMismatch}) {
           if (f == Fault::Header && !hasHeader) continue;
           paint(f);
           paint(Fault::None);
         }
+      }
     }
   display.expectedAtRefresh = nullptr;
 }

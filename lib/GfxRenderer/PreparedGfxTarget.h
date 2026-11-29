@@ -4,7 +4,7 @@
 
 #include "PreparedScreenText.h"
 
-// SDK widgets keep their geometry, metrics and assets. Only text is retained for replay.
+// SDK widgets use the text positions and metric results saved during preparation.
 class PreparedGfxTarget final : public freeink::ui::DrawTarget {
   using Target = freeink::ui::GfxRendererTarget;
   using Rect = freeink::ui::Rect;
@@ -30,11 +30,28 @@ class PreparedGfxTarget final : public freeink::ui::DrawTarget {
   Rect clipRect() const override { return target.clipRect(); }
   bool setClipRect(Rect rect) override { return target.setClipRect(rect); }
   freeink::ui::Size measureText(FontId slot, const char* value, TextStyle style) const override {
-    return target.measureText(slot, value, style);
+    bool measure;
+    auto* metric = PreparedScreenText::widgetMetric(renderer, PreparedScreenText::MetricKind::Size, measure);
+    if (!metric) return {};
+    if (measure) {
+      const auto size = target.measureText(slot, value, style);
+      metric->value = {0, 0, size.width, size.height};
+    }
+    return {metric->value.width, metric->value.height};
   }
-  int16_t lineHeight(FontId slot) const override { return target.lineHeight(slot); }
+  int16_t lineHeight(FontId slot) const override {
+    bool measure;
+    auto* metric = PreparedScreenText::widgetMetric(renderer, PreparedScreenText::MetricKind::LineHeight, measure);
+    if (!metric) return 0;
+    if (measure) metric->value.height = target.lineHeight(slot);
+    return metric->value.height;
+  }
   Rect inkBounds(FontId slot, const char* value, TextStyle style) const override {
-    return target.inkBounds(slot, value, style);
+    bool measure;
+    auto* metric = PreparedScreenText::widgetMetric(renderer, PreparedScreenText::MetricKind::InkBounds, measure);
+    if (!metric) return {};
+    if (measure) metric->value = target.inkBounds(slot, value, style);
+    return metric->value;
   }
   void fill(Rect rect, Paint paint, uint8_t radius, uint8_t corners) override {
     target.fill(rect, paint, radius, corners);

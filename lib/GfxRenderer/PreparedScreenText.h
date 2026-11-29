@@ -1,5 +1,7 @@
 #pragma once
 
+#include <FreeInkUICore.h>
+
 #include "PreparedUiLabel.h"
 
 namespace freeink::ui {
@@ -28,18 +30,18 @@ class PreparedScreenText {
   static bool paint(const GfxRenderer& renderer, const XpUiCommand& command, const char* text, bool clockwise = false);
 
  private:
-  PreparedUiLabel* next();
-  struct Block {
-    PreparedUiLabel labels[8];
-    Block* next = nullptr;
+  friend class PreparedGfxTarget;
+  enum class MetricKind : uint8_t { Size, LineHeight, InkBounds };
+  struct Metric {
+    freeink::ui::Rect value{};
+    MetricKind kind{};
   };
+  static Metric* widgetMetric(const GfxRenderer& renderer, MetricKind kind, bool& measure);
+  PreparedUiLabel* next();
+  struct Layout;
   const GfxRenderer& renderer;
   PreparedScreenText* previous;
-  std::unique_ptr<Block> first;
-  std::unique_ptr<PreparedGfxTarget> keyboard;
-  Block* current = nullptr;
-  size_t position = 0;
-  size_t count = 0;
+  std::unique_ptr<Layout> layout;
   enum class Phase { Empty, Preparing, Ready, Replaying, Failed };
   Phase phase = Phase::Empty;
 };

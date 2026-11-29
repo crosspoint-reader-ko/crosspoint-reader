@@ -121,6 +121,11 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     return;
   }
 
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  const bool placeLabels = !PreparedScreenText::replaying(renderer);
+#else
+  constexpr bool placeLabels = true;
+#endif
   const int screenWidth = renderer.getScreenWidth();
   constexpr int buttonWidth = LyraMetrics::values.sideButtonHintsWidth;  // Width on screen (height when rotated)
   constexpr int buttonHeight = 78;                                       // Height on screen (width when rotated)
@@ -133,7 +138,7 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     if (topBtn != nullptr && topBtn[0] != '\0') {
       renderer.drawRoundedRect(buttonMargin, x3ButtonY, buttonWidth, buttonHeight, 1, cornerRadius, false, true, false,
                                true, true);
-      const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, topBtn);
+      const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, topBtn) : 0;
       renderer.drawTextRotated90CW(SMALL_FONT_ID, buttonMargin, x3ButtonY + (buttonHeight + textWidth) / 2, topBtn);
     }
 
@@ -141,7 +146,7 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
       const int rightX = screenWidth - buttonWidth;
       renderer.drawRoundedRect(rightX, x3ButtonY, buttonWidth, buttonHeight, 1, cornerRadius, true, false, true, false,
                                true);
-      const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, bottomBtn);
+      const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, bottomBtn) : 0;
       renderer.drawTextRotated90CW(SMALL_FONT_ID, rightX, x3ButtonY + (buttonHeight + textWidth) / 2, bottomBtn);
     }
   } else {
@@ -162,7 +167,7 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     for (int i = 0; i < 2; i++) {
       if (labels[i] != nullptr && labels[i][0] != '\0') {
         const int y = topHintButtonY + (i * buttonHeight) + 5;
-        const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, labels[i]);
+        const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, labels[i]) : 0;
         renderer.drawTextRotated90CW(SMALL_FONT_ID, x, y + (buttonHeight + textWidth) / 2, labels[i]);
       }
     }

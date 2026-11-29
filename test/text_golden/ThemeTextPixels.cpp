@@ -110,7 +110,6 @@ static void compareProfile(TextProfile profile) {
         panel.pixels.fill(0x99);
         paint();
         const auto reference = panel.pixels;
-        screenHeap::watchWidth(metrics == &RoundedRaffMetrics::values ? "English العربية select" : nullptr);
         PreparedScreenText runs(renderer);
         runs.beginPreparation();
         paint();
@@ -135,17 +134,27 @@ int main(int argc, char** argv) {
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);
   if (argc == 2) {
     if (!strcmp(argv[1], "bidi-fault")) {
+      HalDisplay panel;
+      GfxRenderer renderer(panel);
       PreparedUiLabel label;
       screenHeap::failAfter(0);
       screenHeap::beginPreparation();
-      assert(!label.preparePlain(SMALL_FONT_ID, 0, 0, "עברית", true, EpdFontFamily::REGULAR, false));
+      assert(!label.preparePlain(renderer, SMALL_FONT_ID, 0, 0, "עברית", true, EpdFontFamily::REGULAR, false));
       assert(screenHeap::injected() && screenHeap::preparationRequests() == 1);
       screenHeap::endPreparation();
       screenHeap::failAfter(SIZE_MAX);
-      assert(label.preparePlain(SMALL_FONT_ID, 0, 0, "עברית", true, EpdFontFamily::REGULAR, false));
+      assert(label.preparePlain(renderer, SMALL_FONT_ID, 0, 0, "עברית", true, EpdFontFamily::REGULAR, false));
       return 0;
     }
+    HalDisplay panel;
+    GfxRenderer renderer(panel);
     screenHeap::beginBand();
+    if (!strcmp(argv[1], "native-width")) {
+      const auto provider = renderer.textProvider();
+      xp_native_width(&provider, SMALL_FONT_ID, nullptr, 0, 0, -1);
+    }
+    if (!strcmp(argv[1], "width")) renderer.getTextWidth(SMALL_FONT_ID, "version");
+    if (!strcmp(argv[1], "height")) renderer.getLineHeight(SMALL_FONT_ID);
     void* p = nullptr;
     if (!strcmp(argv[1], "malloc")) p = std::malloc(8);
     if (!strcmp(argv[1], "new")) p = ::operator new(8);

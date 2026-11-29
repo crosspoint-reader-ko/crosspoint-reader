@@ -33,7 +33,7 @@ owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88
 owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
 
-# Prepared UI labels consult the shared RTL predicate before acquiring bidi workspace.
+# Introduced by 6b7b28072. Prepared UI labels consult the shared RTL predicate before acquiring bidi workspace.
 owned App.footer_draw xp_book_bidi_should_shape textm # Checked native label preparation.
 owned App.header_draw xp_book_bidi_should_shape textm # Checked native label preparation.
 owned App.text_box_height xp_book_bidi_should_shape textm # Checked native label preparation.

@@ -19,7 +19,6 @@ namespace legacy {
 #include "LegacyStatus.inc"
 }
 static void configure() {
-  screenHeap::watchWidth(localizedPreview("STR_EXAMPLE_BOOK"));
   auto& spec = SETTINGS.value;
   spec.showChapterPageCount = spec.showBookProgressPercent = spec.showBattery = spec.showBatteryPercent = true;
   spec.clockMode = CrossPointSettings::STATUS_BAR_CLOCK_LEFT;

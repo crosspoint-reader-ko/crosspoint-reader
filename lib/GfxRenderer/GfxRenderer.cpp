@@ -453,6 +453,28 @@ void GfxRenderer::drawGlyphRun(const int fontId, const int x, const int y, const
                                const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
                                const int8_t tracking, const bool rotated) const {
   if (!text || !*text) return;
+#if defined(XP_APP_TEST) || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
+  const int resolved = resolveTextFontId(fontId, text, style);
+  drawPositionedGlyphRun(resolved, resolved != fontId, x, y + glyphBaseline(fontId, resolved, rotated), text, black,
+                         style, baseDir, tracking, rotated);
+}
+
+int GfxRenderer::glyphBaseline(int fontId, int resolvedFontId, bool rotated) const {
+  if (rotated) return 0;
+  const auto* font = fontMap.data(resolvedFontId);
+  int baseline = font ? font->ascender : 0;
+  if (resolvedFontId != fontId) baseline += (getLineHeight(fontId) - getLineHeight(resolvedFontId)) / 2;
+  return baseline;
+}
+
+void GfxRenderer::drawPositionedGlyphRun(int resolvedFontId, bool fallback, int x, int baselineY, const char* text,
+                                         bool black, EpdFontFamily::Style style, BidiUtils::BidiBaseDir baseDir,
+                                         int8_t tracking, bool rotated) const {
+  const auto provider = textProvider();
+  XpGlyphPaint paint{glyphTarget(), {}, x, baselineY, static_cast<uint8_t>(black)};
+  GlyphContext context{{fontMap.raw(), nullptr}, this, resolvedFontId, style, rotated, fallback, &paint};
+#else
+  // Keep the buffered glyph setup in its original frame on release builds.
   const auto provider = textProvider();
   const int resolvedFontId = resolveTextFontId(fontId, text, style);
   int baseline = 0;
@@ -464,6 +486,7 @@ void GfxRenderer::drawGlyphRun(const int fontId, const int x, const int y, const
   XpGlyphPaint paint{glyphTarget(), {}, x, y + baseline, static_cast<uint8_t>(black)};
   GlyphContext context{{fontMap.raw(), nullptr}, this,  resolvedFontId, style, rotated,
                        resolvedFontId != fontId, &paint};
+#endif
   xp_native_draw_pixels(
       &provider, resolvedFontId, reinterpret_cast<const uint8_t*>(text), strlen(text), style, tracking,
       static_cast<int32_t>(baseDir), rotated, &context,

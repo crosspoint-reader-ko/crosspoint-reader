@@ -1,0 +1,75 @@
+#pragma once
+
+#include <PreparedScreenText.h>
+
+#include "ScreenHeap.h"
+#include "SplashFaults.h"
+#include "components/BootSplashPresentation.h"
+#include "components/SimpleScreenFonts.h"
+
+namespace {
+const char* splashTitle = "CrossPoint";
+unsigned splashFontRefusals;
+struct ObservedSplashFonts : SimpleScreenFonts {
+  using SimpleScreenFonts::SimpleScreenFonts;
+  bool prepareBands() {
+    const bool sealed = SimpleScreenFonts::prepareBands();
+    splashFontRefusals += !sealed;
+    return sealed;
+  }
+};
+struct Activity {
+  void onEnter() {}
+};
+struct BootActivity : Activity {
+  GfxRenderer& renderer;
+  HalDisplay& display;
+  unsigned publishes = 0, rejections = 0;
+  void onEnter();
+  void paintSplash();
+  struct Publication {
+    XpUiScene scene{};
+    bool ready = false;
+  } publication;
+  XpUiSceneGate gate{};
+  struct ModelLock {
+    explicit ModelLock(BootActivity&) {}
+  };
+  Publication* rustPublication() { return &publication; }
+  bool rustSceneCurrent() const { return true; }
+  void requestUpdate() { std::exit(1); }
+  void rejectRustScene();
+  void publishRustScene(const XpUiScene&);
+  void finishPaintedScene(const XpUiScene&, bool);
+  void rustSceneFailed() { ++rejections; }
+  void rustPublished() {
+    screenHeap::requireReleased();
+    assert(!splashScratchLive);
+    const auto* fonts = renderer.getFontMap().raw();
+    if (splashFault == SplashFault::Fonts) {
+      assert(!xp_font_screen_begin(fonts));
+      assert(xp_font_screen_end(fonts));
+    }
+    assert(xp_font_screen_begin(fonts) && xp_font_screen_end(fonts));
+    ++publishes;
+  }
+  struct ViewData {
+    const char* subtitle;
+  };
+  void paintBootView(XpUiBootView, XpUiRefresh, ViewData) { std::exit(1); }
+};
+using RustActivityAdapter = BootActivity;
+#define FREEINK_DEVICE_X3 1
+#define CROSSPOINT_VERSION "1.2.3"
+#define STR_CROSSPOINT splashTitle
+#define STR_BOOTING "Booting…"
+#define tr(key) key
+#define SimpleScreenFonts ObservedSplashFonts
+#include "splash_owner.inc"
+#undef SimpleScreenFonts
+#undef tr
+#undef STR_BOOTING
+#undef STR_CROSSPOINT
+#undef CROSSPOINT_VERSION
+#undef FREEINK_DEVICE_X3
+}  // namespace

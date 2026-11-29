@@ -286,6 +286,11 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     return;
   }
 
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  const bool placeLabels = !PreparedScreenText::replaying(renderer);
+#else
+  constexpr bool placeLabels = true;
+#endif
   const int screenWidth = renderer.getScreenWidth();
   constexpr int buttonWidth = BaseMetrics::values.sideButtonHintsWidth;  // Width on screen (height when rotated)
   constexpr int buttonHeight = 80;                                       // Height on screen (width when rotated)
@@ -298,8 +303,8 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     if (topBtn != nullptr && topBtn[0] != '\0') {
       const int leftX = buttonMargin;
       renderer.drawRect(leftX, x3ButtonY, buttonWidth, buttonHeight);
-      const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, topBtn);
-      const int textHeight = renderer.getTextHeight(SMALL_FONT_ID);
+      const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, topBtn) : 0;
+      const int textHeight = placeLabels ? renderer.getTextHeight(SMALL_FONT_ID) : 0;
       const int textX = leftX + (buttonWidth - textHeight) / 2;
       const int textY = x3ButtonY + (buttonHeight + textWidth) / 2;
       renderer.drawTextRotated90CW(SMALL_FONT_ID, textX, textY, topBtn);
@@ -308,8 +313,8 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     if (bottomBtn != nullptr && bottomBtn[0] != '\0') {
       const int rightX = screenWidth - buttonMargin - buttonWidth;
       renderer.drawRect(rightX, x3ButtonY, buttonWidth, buttonHeight);
-      const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, bottomBtn);
-      const int textHeight = renderer.getTextHeight(SMALL_FONT_ID);
+      const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, bottomBtn) : 0;
+      const int textHeight = placeLabels ? renderer.getTextHeight(SMALL_FONT_ID) : 0;
       const int textX = rightX + (buttonWidth - textHeight) / 2;
       const int textY = x3ButtonY + (buttonHeight + textWidth) / 2;
       renderer.drawTextRotated90CW(SMALL_FONT_ID, textX, textY, bottomBtn);
@@ -340,8 +345,8 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
     for (int i = 0; i < 2; i++) {
       if (labels[i] != nullptr && labels[i][0] != '\0') {
         const int y = topButtonY + i * buttonHeight;
-        const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, labels[i]);
-        const int textHeight = renderer.getTextHeight(SMALL_FONT_ID);
+        const int textWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, labels[i]) : 0;
+        const int textHeight = placeLabels ? renderer.getTextHeight(SMALL_FONT_ID) : 0;
         const int textX = x + (buttonWidth - textHeight) / 2;
         const int textY = y + (buttonHeight + textWidth) / 2;
         renderer.drawTextRotated90CW(SMALL_FONT_ID, textX, textY, labels[i]);
@@ -630,7 +635,19 @@ struct PreviewStatus {
   void battery(const GfxRenderer& renderer, Rect rect, bool showPercentage) const {
     const auto percentage =
         sample(&PreparedStatusPreview::batteryPercent, [] { return powerManager.getBatteryPercentage(); });
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+    Rect icon = rect;
+    if (PreparedScreenText::replaying(renderer)) {
+      if (showPercentage) PreparedScreenText::replayNext(renderer);
+      icon.y = frame.batteryIconY;
+      BaseTheme::drawBatteryOutline(renderer, icon.x, icon.y, icon.width, icon.height);
+    } else {
+      icon = BaseTheme::drawBatteryLabelAndOutline(renderer, rect, showPercentage, percentage);
+      frame.batteryIconY = icon.y;
+    }
+#else
     const auto icon = BaseTheme::drawBatteryLabelAndOutline(renderer, rect, showPercentage, percentage);
+#endif
     const auto style = sample(&PreparedStatusPreview::batteryStyle, [] { return GUI.batteryFillStyle(); });
     const auto charging = sample(&PreparedStatusPreview::charging, [] { return gpio.isUsbConnected(); });
     BaseTheme::paintBatteryFill(renderer, icon, percentage, charging, style);
@@ -665,6 +682,12 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
       renderer.getScreenWidth() - metrics.horizontalMargin - std::max(orientedMarginRight, corner);
   int leftClusterWidth = 0;
   int rightClusterWidth = 0;
+#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
+  // The preview has no bookmark. These widths only position labels saved in its layout pass.
+  const bool placeLabels = !std::is_same_v<Source, PreviewStatus> || !PreparedScreenText::replaying(renderer);
+#else
+  constexpr bool placeLabels = true;
+#endif
 
   if (sb.showBookProgressPercent || sb.showChapterPageCount) {
     // Right aligned text for progress counter
@@ -681,7 +704,7 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
       snprintf(progressStr, sizeof(progressStr), "%d/%d", currentPage, pageCount);
     }
 
-    int progressTextWidth = renderer.getTextWidth(SMALL_FONT_ID, progressStr);
+    const int progressTextWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, progressStr) : 0;
     const int estimateWidth = showEstimate ? renderer.getTextWidth(UI_10_FONT_ID, "~") : 0;
     constexpr int estimateGap = 2;
     const int estimateSpacing = showEstimate ? estimateGap : 0;
@@ -721,7 +744,7 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
     const Rect rect{leftClusterX + leftClusterWidth, textY, metrics.batteryWidth, metrics.batteryHeight};
     source.battery(renderer, rect, showBatteryPercentage);
     int batteryWidth = metrics.batteryWidth;
-    if (showBatteryPercentage) {
+    if (showBatteryPercentage && placeLabels) {
       const auto percentage =
           source.sample(&PreparedStatusPreview::layoutPercent, [] { return powerManager.getBatteryPercentage(); });
       // width of icon + spacing + text for layout purposes
@@ -736,7 +759,7 @@ void paintStatus(const Source& source, GfxRenderer& renderer, float bookProgress
   if (sb.showsClock()) {
     char timeBuf[9];
     if (source.clock(timeBuf, sb.clock12h)) {
-      int clockTextWidth = renderer.getTextWidth(SMALL_FONT_ID, timeBuf);
+      const int clockTextWidth = placeLabels ? renderer.getTextWidth(SMALL_FONT_ID, timeBuf) : 0;
       int clockX = 0;
       // Position to the left or right of the progress text (with a small gap)
       if (sb.clockMode == CrossPointSettings::STATUS_BAR_CLOCK_LEFT) {
