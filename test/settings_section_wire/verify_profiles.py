@@ -34,15 +34,20 @@ def frozen_pixels(actual, expected, label):
     require(actual == expected, f'{label}: differs from frozen base pixels')
 
 
-def profile_row(root, label, row, source, input_hash, base_path=None):
-    name = label.split('-',1)[1]
-    executable = root/'bin'/label
-    require(row['git'] == source and row['sdk'] == SDK and row['input_sha256'] == input_hash,
-            f'{label}: wrong build source, SDK or input')
-    require(sha(executable) == row['binary_sha256'], f'{label}: invalid binary')
+def check_executable(executable, name, row, source, input_hash, build_pin):
+    expected = dict(board=name, git=source, sdk=SDK, input_sha256=input_hash,
+                    binary_sha256=sha(executable))
+    require(build_pin == expected, f'{executable.name}: executable differs from independent board build pin')
     binary = executable.read_bytes()
-    for value in (source,SDK,input_hash):
-        require(value.encode() in binary, f'{label}: compiled identity differs')
+    for value in (source, SDK, input_hash, name):
+        require(value.encode()+b'\0' in binary, f'{executable.name}: missing compiled identity')
+    for key in ('git', 'sdk', 'input_sha256', 'binary_sha256'):
+        require(row[key] == expected[key], f'{executable.name}: result differs from build pin')
+
+
+def profile_row(root, label, row, source, input_hash, build_pin, base_path=None):
+    name = label.split('-',1)[1]
+    check_executable(root/'bin'/label, name, row, source, input_hash, build_pin)
     tsv = root/(label + '.tsv')
     paint = root/(label + '.paint.requests')
     require(sha(tsv) == row['rows_and_allocations'] and sha(paint) == row['paint_allocations'],
@@ -72,9 +77,10 @@ def profile_row(root, label, row, source, input_hash, base_path=None):
                 preparation_requests=sum(map(len,row_lines)), paint_allocations=sha(paint), paint_requests=count)
 
 
-def verify_profiles(root, tip, frozen_path):
+def verify_profiles(root, tip, frozen_path, build_pins):
     inventory((p.name.removesuffix('-result.json') for p in root.glob('*-result.json')), PROFILES,root)
     labels={r+'-'+b for b in PROFILES for r in ('base','tip')}
+    inventory(build_pins, labels | {'negative-tip-X3'}, 'independent executable pins')
     inventory([p.name for p in (root/'bin').iterdir()],labels,root/'bin')
     for ext in ('.tsv','.paint.requests','.pixels.gz'):
         inventory([p.name.removesuffix(ext) for p in root.glob('*'+ext)], labels,ext)
@@ -87,7 +93,7 @@ def verify_profiles(root, tip, frozen_path):
               if p.is_file() and '__pycache__' not in p.parts and p.name not in ('pins.json','frozen-base.json','README.md')}
     encoded = json.dumps(inputs,sort_keys=True,separators=(',',':')).encode()
     require(inputs==manifest['inputs'] and hashlib.sha256(encoded).hexdigest()==pins['input_sha256']
-            =='f34e9bfc23ce0f625e85f59f9726e401f260b8c8fbd20d5fb83316319d400585',
+            =='7cd93c4d4202ecd2ab3174d51bbe4d102de8a87dbe4bdb1770910c8325023466',
             'profile generator differs from the independent base-only freeze')
     freeze_hash = '714ebee8639540f802f757f42d230d10bd4e9c11fda76e8f5a9455df7aec917a'
     require(sha(frozen_path)==freeze_hash==pins['frozen_base_sha256']==sha(root/'tools/frozen-base.json'),
@@ -101,7 +107,7 @@ def verify_profiles(root, tip, frozen_path):
         data = read(root/(name+'-result.json'))
         inventory(data,('base','tip'),name)
         for role,source in [('base',BASE),('tip',tip)]:
-            row = profile_row(root,role+'-'+name,data[role],source,pins['input_sha256'],
+            row = profile_row(root,role+'-'+name,data[role],source,pins['input_sha256'],build_pins[role+'-'+name],
                               root/('base-'+name+'.pixels.gz') if role=='tip' else None)
             frozen_pixels(row['pixels'],frozen[name],f'{name}/{role}')
             digest = data[role]['binary_sha256']
@@ -114,7 +120,7 @@ def verify_profiles(root, tip, frozen_path):
         result[name]['binaries'] = {role:data[role]['binary_sha256'] for role in ('base','tip')}
     negative = read(root/'negative.json')
     require(negative['profile']=='X3' and negative['expected']==frozen['X3'], 'incorrect mutant reference')
-    mutant = profile_row(root/'negative','tip-X3',negative['mutant'],tip,pins['input_sha256'])
+    mutant = profile_row(root/'negative','tip-X3',negative['mutant'],tip,pins['input_sha256'],build_pins['negative-tip-X3'])
     require(negative['mutant']['binary_sha256'] not in binaries and mutant['pixels']!=frozen['X3']
             and mutant['rows_and_allocations']==result['X3']['rows_and_allocations'],
             'X3 candidate paint mutation must change packed pixels with the same row transcript')

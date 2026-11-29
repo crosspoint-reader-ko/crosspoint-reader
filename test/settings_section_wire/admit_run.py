@@ -20,7 +20,7 @@ def main():
     require(args.role in CASES[args.case], 'role outside fixed matrix')
     repo=args.repo.resolve()
     sys.path[:0]=[str(repo/'test/panel_reference'),str(repo/'test/simple_screen_wire')]
-    pins=images(args.root/'images',args.root/'pins',args.candidate)
+    pins=images(args.root/'images',args.root/'pins',args.candidate,repo)
     board=machine_for(args.case) if args.case in S3 else 'c3'
     spec=frozen_workloads()[args.case]
     repo_specs=read(repo/'test/simple_screen_wire/cases.json')

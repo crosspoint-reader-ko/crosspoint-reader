@@ -7,17 +7,17 @@ import re
 from difflib import SequenceMatcher
 
 from layout import BASE, CASES, IMAGES, INHERITED, S3, directories, inventory, read, require, sha
-from pin_image import identity, machines
+from pin_image import build_metadata, identity, machines
 from freeze_workloads import checkpoints, s3_frames, wire_sha
 
 BASE_ELF = {
     'c3': 'cc7904dca35cb24827f7c791b7985b25778a068f7618c845758095934be22930',
-    'x4pro': '71d6210c3516a0c00d82561dadd3588015b68bd6eac7e4d9cf4a163e51f4211c',
-    'picco': '6694ac46056a0e74564c353536cedb06ba5dc2e6550f60a5cbbf12c113084ad7',
+    'x4pro': 'cac11b40bd915ab9947e7794c07387fc594a9a50668727f43fdd8abc5b9ccd9e',
+    'picco': '23074f06c04a1b404943ce2ff676f14ea1763901ba85c9d78d794680285f8aca',
 }
 
 
-def images(root, pins, tip, cli=None):
+def images(root, pins, tip, repo, cli=None):
     from flash_image import composed_sha256
     inventory(directories(root), IMAGES, root)
     inventory(directories(pins), IMAGES, pins)
@@ -31,6 +31,8 @@ def images(root, pins, tip, cli=None):
             require((row['board'], row['role'], row['source']) == (board, role, BASE if role == 'base' else tip),
                     f'{d}: incorrect board, role or source')
             require(identity(d) == row['files'], f'{d}: image differs from build pins')
+            require(build_metadata(repo, board, row['source'], d, row['files']) == row['metadata_sha256'],
+                    f'{d}: independent build receipt differs')
             if role == 'base':
                 require(row['files']['firmware.elf'] == BASE_ELF[board], f'{d}: wrong frozen base ELF')
             inventory(row['flash'], machines(board), d)

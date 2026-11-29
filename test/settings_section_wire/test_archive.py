@@ -2,6 +2,7 @@
 from pathlib import Path
 import gzip
 import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -43,7 +44,43 @@ class Gates(unittest.TestCase):
             if board!='PICCO':
                 (self.root/(board+'-result.json')).touch()
         with self.assertRaisesRegex(ValueError,'missing.*PICCO'):
-            verify_profiles(self.root,'tip',self.root/'frozen.json')
+            verify_profiles(self.root,'tip',self.root/'frozen.json',{})
+
+    def test_swapped_board_executable_and_result_hash(self):
+        from verify_profiles import check_executable
+        from layout import SDK
+        paths = [self.root / board for board in ('X4','X4CLASSIC')]
+        def contents(board):
+            return ('\0'.join((board,'rev',SDK,'inputs'))+'\0').encode()
+        for p in paths:
+            p.write_bytes(contents(p.name))
+        pins = [dict(board=p.name, git='rev', sdk=SDK, input_sha256='inputs', binary_sha256=sha(p)) for p in paths]
+        for p, pin in zip(paths, pins):
+            check_executable(p, p.name, pin, 'rev', 'inputs', pin)
+        for p, other in zip(paths, reversed(pins)):
+            p.write_bytes(contents(other['board']))
+            index = paths.index(p)
+            with self.assertRaisesRegex(ValueError,'independent board build pin'):
+                check_executable(p, p.name, other, 'rev', 'inputs', pins[index])
+
+    def test_missing_s3_build_receipt(self):
+        from pin_image import build_metadata
+        with self.assertRaisesRegex(ValueError,'missing build-time provenance'):
+            build_metadata(self.root, 'picco', 'rev', self.root, {})
+
+    def test_s3_manifest_cannot_relabel_a_linked_board_or_tree(self):
+        import subprocess
+        from layout import SDK
+        from pin_image import build_metadata
+        repo = Path(__file__).resolve().parents[2]
+        rev = subprocess.check_output(['git','rev-parse','HEAD'], cwd=repo, text=True).strip()
+        tree = subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=repo, text=True).strip()
+        record = dict(board='picco', source=rev, tree=tree, sdk=SDK, firmware={'firmware.bin':'app','firmware.elf':'elf'})
+        (self.root/'panel-build.json').write_text(json.dumps(record))
+        for board,linked_tree in [('x4pro',tree),('picco','0'*40)]:
+            (self.root/'firmware.elf').write_bytes(f'\0__fbf_board_{board}\0__fbf_tree_{linked_tree}\0'.encode())
+            with self.assertRaisesRegex(ValueError,'missing linked build identity'):
+                build_metadata(repo,'picco',rev,self.root,record['firmware'])
 
     def test_changed_script_on_both_copies(self):
         (self.root/'emu').mkdir()

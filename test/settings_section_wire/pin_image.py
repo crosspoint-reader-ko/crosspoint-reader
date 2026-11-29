@@ -2,10 +2,11 @@
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-from layout import BASE, FILES, IMAGES, read, require, sha
+from layout import BASE, SDK, FILES, IMAGES, read, require, sha
 
 
 def identity(directory):
@@ -22,18 +23,30 @@ def machines(board):
     return ('x3', 'x4') if board == 'c3' else (board,)
 
 
+def build_metadata(repo, board, source, directory, files):
+    meta = directory / 'panel-build.json'
+    require(meta.is_file(), f'{board}: missing build-time provenance')
+    data = read(meta)
+    require(data['source'] == source and all(data['firmware'].get(k) == files[k]
+            for k in ('firmware.bin','firmware.elf')), f'{board}: build manifest disagrees with source or image')
+    if board != 'c3':
+        tree = subprocess.check_output(['git','-C',repo,'rev-parse','--verify',source+'^{tree}'],text=True).strip()
+        require(data.get('board') == board and data.get('tree') == tree and data.get('sdk') == SDK,
+                f'{board}: wrong build board, tree or SDK')
+        elf = (directory/'firmware.elf').read_bytes()
+        for marker in ('__fbf_tree_'+tree,'__fbf_board_'+board):
+            require(b'\0'+marker.encode()+b'\0' in elf, f'{board}: missing linked build identity {marker}')
+    return sha(meta)
+
+
 def pin(repo, board, role, source, directory, recorded, cli):
     from flash_image import composed_sha256
     require(role in IMAGES[board] and re.fullmatch('[0-9a-f]{40}', source), 'invalid role or Git source')
     require((source == BASE) == (role == 'base'), 'unexpected source for role')
     files = identity(directory)
-    metadata = directory / 'panel-build.json'
-    if metadata.exists():
-        data = read(metadata)
-        require(data['source'] == source and all(files[k] == data['firmware'][k] for k in ('firmware.bin','firmware.elf')),
-                'build manifest disagrees with input')
+    receipt = build_metadata(repo, board, source, directory, files)
     require(recorded.is_absolute(), 'supply the absolute image path used by the emulator')
-    return dict(board=board, role=role, source=source, files=files, recorded_image=str(recorded),
+    return dict(board=board, role=role, source=source, files=files, metadata_sha256=receipt, recorded_image=str(recorded),
                 flash={m: composed_sha256(directory, m, cli) for m in machines(board)})
 
 

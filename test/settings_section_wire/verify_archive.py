@@ -16,7 +16,7 @@ def arguments():
     p.add_argument('root', type=Path, help='round-one measurement root, containing runs/, profiles/, pins/ and images/')
     p.add_argument('--repo',type=Path,required=True,help='firmware checkout with the shared reference verifiers')
     p.add_argument('--candidate',required=True,help='independent full candidate Git SHA')
-    p.add_argument('--pins',type=Path,help='independent build-time pins directory (default ROOT/pins)')
+    p.add_argument('--pins',type=Path,required=True,help='independent build-time pins directory')
     p.add_argument('--frozen-profiles',type=Path,help='independent raw-pixel digests (default immutable freeze shipped with verifier)')
     p.add_argument('--cli',help='also recompose each pinned boot image using this emulator CLI')
     p.add_argument('--out',type=Path,help='write the verified measurement receipt after every gate succeeds')
@@ -35,9 +35,12 @@ def verify_all(a):
     sys.path[:0]=[str(repo/'test/panel_reference'),str(repo/'test/simple_screen_wire')]
     specs = frozen_workloads()
     root = a.root
-    pins = images(root/'images',a.pins or root/'pins',a.candidate,a.cli)
+    require(a.pins.resolve() != (root/'pins').resolve(), 'use independently retained build pins')
+    pins = images(root/'images',a.pins,a.candidate,repo,a.cli)
+    profile_pins = read(a.pins/'profile-builds.json')
+    require(read(root/'pins/profile-builds.json') == profile_pins, 'delivered profile build pins differ')
     runs = verify_runs(root/'runs',pins,specs,read(repo/'test/simple_screen_wire/cases.json'))
-    profiles = verify_profiles(root/'profiles',a.candidate,a.frozen_profiles or HERE/'frozen-profiles.json')
+    profiles = verify_profiles(root/'profiles',a.candidate,a.frozen_profiles or HERE/'frozen-profiles.json', profile_pins)
     for (board,role),pin in pins.items():
         require(read(root/'pins'/board/(role+'.json')) == pin, 'delivered build pin differs from independent pin')
     return {'profile_manifest_sha256':sha(root/'profiles/manifest.json'),

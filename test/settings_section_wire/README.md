@@ -4,13 +4,13 @@ Use Python 3.11 or newer. Set REPO to the firmware checkout, TIP to the full cle
 
 ## Build pins
 
-For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partitions.bin and boot_app0.bin under STAGE/images/BOARD/ROLE. Record the pin from the build directory before capturing the candidate. Keep an independent copy of STAGE/pins and of the profile worker's frozen-base.json. If the build was relocated, pass the exact original emulator image path with --recorded-image. The original run records are read without accessing that path on the verification machine.
+For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partitions.bin and boot_app0.bin under STAGE/images/BOARD/ROLE. For S3, produce the build receipt and linked board/tree symbols with `python3 build_s3.py CLEAN_CHECKOUT BOARD NEW_OUTPUT`. The build also checks the SDK revision. Export its `panel-build.json` with the binaries. C3 uses its existing source-tagged build receipt. Record the image pin before starting its workload. Keep an independent copy of STAGE/pins and of the profile worker's frozen-base.json. If the build was relocated, pass the exact original emulator image path with --recorded-image. The original run records are read without accessing that path on the verification machine.
 
 ```sh
 python3 pin_image.py "$REPO" c3 release "$TIP" "$BUILD" "$STAGE/pins/c3/release.json" --cli "$CLI"
 ```
 
-The C3 roles are base, release and compare. X4 Pro and Picco use board names x4pro and picco and roles base and release. The base source for all three is 3c2d128be1bcaa2b24922638e5b8c2b95f50e6df. The three historical unit-base ELFs have frozen digests. The ESP application descriptor ties the SHA-256 of the ELF to the actual boot application. Each independent pin includes the five member hashes, build source, ELF directory, and per-machine composed flash hashes. C3 pins cover X3 and X4. The UC8279d workload runs the same C3 image on X3 with the controller override. The verifier checks both the emulator ELF and the heap observer ELF in each raw start record.
+The C3 roles are base, release and compare. X4 Pro and Picco use board names x4pro and picco and roles base and release. The base source for all three is 3c2d128be1bcaa2b24922638e5b8c2b95f50e6df. The C3 unit-base ELF and the two source-tagged S3 unit-base ELFs have frozen digests. The ESP application descriptor ties the SHA-256 of the ELF to the actual boot application. Each independent pin includes the five member hashes, build source, ELF directory, and per-machine composed flash hashes. C3 pins cover X3 and X4. The UC8279d workload runs the same C3 image on X3 with the controller override. The verifier checks both the emulator ELF and the heap observer ELF in each raw start record.
 
 ## Measurements
 
@@ -35,7 +35,7 @@ The S3 check reads each named PNG and all 19 Settings frame PNGs, the refresh ac
 
 ## Profiles
 
-Place the profile worker's complete output under STAGE/profiles. Required boards are X3, X4, X4PRO, X4CLASSIC, STICKY, METALIO_EINK4, PAPERMONO, EEGO_A4 and PICCO. Each base/tip pair includes the compiled binaries in bin/, the TSV, paint.requests, pixels.gz, and BOARD-result.json. Each compressed stream contains 288 complete packed frames. The verifier decompresses each role, checks its full byte length and SHA-256 against the separately frozen base, and sums allocator operations from the retained raw records. It also checks 24 section preparations, the binary and input hashes, their compiled Git/SDK/input identities, and the X3 candidate-only negative with the same rows and altered packed pixels.
+Build the role-specific executable and its workload with `python3 PROFILE_TOOLS/build.py --repo REPO --out NEW_OUTPUT --build-pins INDEPENDENT_NEW_DIRECTORY`. Before any workload measurements, the builder runs the linked executable with `--identity` and writes its board, Git revision, SDK, generator digest and executable digest into the independent directory. Collect those records with `python3 collect_profile_pins.py INDEPENDENT_NEW_DIRECTORY BUILD_PINS/profile-builds.json` and copy that manifest to STAGE/pins. Place the complete workload output under STAGE/profiles. Required boards are X3, X4, X4PRO, X4CLASSIC, STICKY, METALIO_EINK4, PAPERMONO, EEGO_A4 and PICCO. Each base/tip pair includes the compiled binaries in bin/, the TSV, paint.requests, pixels.gz, and BOARD-result.json. Each compressed stream contains 288 complete packed frames. The verifier decompresses each role, checks its full byte length and SHA-256 against the separately frozen base, and sums allocator operations from the retained raw records. It also checks 24 section preparations, the binary and input hashes, their compiled Git/SDK/input identities, and the X3 candidate-only negative with the same rows and altered packed pixels.
 
 ## Generation and independent recheck
 
@@ -48,7 +48,7 @@ python3 package.py "$STAGE" --dest "$EXPORT" --repo "$REPO" --candidate "$TIP" -
 python3 "$EXPORT/tools/verify_committed.py" "$EXPORT" --repo "$REPO" --candidate "$TIP" --pins "$BUILD_PINS" --frozen-profiles "$FROZEN" --cli "$CLI"
 ```
 
-The base-only profile freeze has SHA-256 714ebee8639540f802f757f42d230d10bd4e9c11fda76e8f5a9455df7aec917a. The verifier pins that digest and the generator input hash independently. The packaged pins and frozen file also permit offline replay. Supplying the independent copies checks their agreement with the export. A separate distribution SHA256SUMS can cover other report and audit files.
+The base-only profile freeze has SHA-256 714ebee8639540f802f757f42d230d10bd4e9c11fda76e8f5a9455df7aec917a. The verifier pins that digest and the generator input hash independently. Verification requires the separately retained build pins. Both entry points compare them with the packaged copies before accepting the archive. A separate distribution SHA256SUMS can cover other report and audit files.
 
 The frozen workload reference can be regenerated from the prior FBF-5 evidence with the following command. It reads the original base run bytes and pins the ordered screenshot and wire digests. The explicit paced workload uses the same seven key transitions and expected wire as the fully settled prior automatic-idle base.
 
