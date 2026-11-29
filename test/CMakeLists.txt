@@ -67,6 +67,8 @@ target_compile_options(crosspoint_test_common INTERFACE
 
 enable_testing()
 include(GoogleTest)
+include(cmake/test_lanes.cmake)
+add_custom_target(xp_on_demand_binaries)
 
 add_subdirectory(streaming_json_parser)
 add_subdirectory(plugin_catalog_paging)
@@ -267,3 +269,12 @@ add_subdirectory(reader_document_id)
 
 add_test(NAME PanelReferenceReaders
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/panel_reference -p "test_*.py")
+
+xp_test_lanes()
+get_property(suite_dirs DIRECTORY PROPERTY SUBDIRECTORIES)
+foreach(dir IN LISTS suite_dirs)
+  get_property(mixed DIRECTORY "${dir}" PROPERTY XP_MIXED_LANES)
+  if(NOT mixed)
+    set_property(DIRECTORY "${dir}" APPEND PROPERTY LABELS default)
+  endif()
+endforeach()

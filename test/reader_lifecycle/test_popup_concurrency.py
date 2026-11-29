@@ -1,4 +1,5 @@
 """Run actual owner popup calls and OptionPopup content under a non-recursive mutex."""
+from test_part import positive_only
 from pathlib import Path
 import argparse
 import hashlib
@@ -89,6 +90,8 @@ def main():
                           'policy_hooks': [],
                           'limitation': 'TSan instruments C++ widget/fakes; linked Rust is not TSan-instrumented'}), flush=True)
         if args.tsan:
+            return
+        if positive_only():
             return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'

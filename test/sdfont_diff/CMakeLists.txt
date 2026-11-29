@@ -40,3 +40,7 @@ target_link_libraries(sdfont_api PRIVATE xp_ffi_host)
 target_include_directories(sdfont_api PRIVATE ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont)
 target_compile_options(sdfont_api PRIVATE -UNDEBUG)
 add_test(NAME SdFontAbi COMMAND sdfont_api)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(HISTORICAL SdFontDifferential BINARIES sdfont_oracle sdfont_candidate sdalloc_oracle sdalloc_candidate sdname_oracle sdname_candidate)
+endif()

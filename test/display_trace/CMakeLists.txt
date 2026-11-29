@@ -208,3 +208,7 @@ if(DISPLAY_TRACE_RUST)
   endif()
   add_test(NAME display_plane_transport COMMAND display_plane_transport_test)
 endif()
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(MUTATION display_trace_sensitivity display_cancellation_sensitivity)
+endif()

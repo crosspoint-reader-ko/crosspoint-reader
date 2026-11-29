@@ -2,6 +2,7 @@
 
 Uses physical storage/UI fakes and checks ordering with actual-source mutants.
 """
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -122,7 +123,7 @@ def main():
             run([*compile_args, *rust_link_flags(archive=str(args.archive.resolve())), '-o', str(executable)], 'compile')
             for mode, cancelled in cases:
                 run([str(executable), mode, str(cancelled)], f'{mode}-{cancelled}')
-            if args.mutants:
+            if args.mutants and not positive_only():
                 copied = work / 'copied'
                 shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
                 for name in ('scripts', 'lib', 'src'):

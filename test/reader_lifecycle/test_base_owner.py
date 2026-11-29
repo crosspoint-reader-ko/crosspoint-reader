@@ -1,4 +1,5 @@
 """Retain shared-reader checks, then compare the real EPUB base owner composition."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -157,6 +158,8 @@ def main():
                 'coverage_scope': 'base composition; historical inner stubs remain hooks; ready=true also after early entry failure',
                 'exit_scope': 'historical depth-zero borrowed teardown; does not establish application exit locking',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

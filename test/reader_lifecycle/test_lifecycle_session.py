@@ -3,6 +3,7 @@
 Shared reader/storage helpers and original case order remain unchanged. No
 candidate filtering or expected-output projections are applied.
 """
+from test_part import positive_only
 import argparse
 import collections
 import gzip
@@ -203,6 +204,8 @@ def main():
             }
             (evidence / 'baseline.json').write_text(json.dumps(summary, indent=2) + '\n')
             print(json.dumps(summary), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

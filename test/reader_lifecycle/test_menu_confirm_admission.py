@@ -1,4 +1,5 @@
 """Separate direct menu admission from completion of an actual retained menu result."""
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -74,6 +75,8 @@ def main():
                     ran=run(name,[str(binary),str(committed),str(reject)])
                     assert ran.returncode==0,(name,ran.returncode,ran.stderr.decode(errors='replace'))
                     records.append({'name':name,'returncode':ran.returncode,'stdout_sha256':digest(ran.stdout)})
+        if positive_only():
+            return
         for name,changed,reject,marker in mutants:
             (copied/'rust'/PRODUCTION).write_text(changed)
             archive=build(name,1); binary=compile_fixture(name,archive,1)

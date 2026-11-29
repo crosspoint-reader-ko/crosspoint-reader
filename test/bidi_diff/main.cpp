@@ -147,8 +147,10 @@ int main(int argc, char** argv) {
       0x2b,   0x2d,   0x24,   0x2c,   0x2f,   0x300,  0xad,   0xa,     0x9,    0xc,    0x2028, 0x2029, 0x28,   0x29,
       0x3c,   0x3e,   0x5b,   0x5d,   0x7b,   0x7d,   0xab,   0xbb,    0x2018, 0x2019, 0x202a, 0x202b, 0x202c, 0x202d,
       0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0x4e00, 0xac00, 0x1f600, 0xfffd, 0xffff, 0};
-  for (uint32_t run = 0; run < 1000000; ++run) {
-    if (run == 500000) state = 0xd1ff202610270001ULL;
+  const bool quick = argc == 3 && std::string(argv[2]) == "--quick";
+  const uint32_t runs = quick ? 2048 : 1000000;
+  for (uint32_t run = 0; run < runs; ++run) {
+    if (run == runs / 2) state = 0xd1ff202610270001ULL;
     std::string text;
     const size_t length = random32() % (run % 32 == 0 ? 140 : 40);
     for (size_t i = 0; i < length; ++i) {
@@ -163,6 +165,6 @@ int main(int argc, char** argv) {
     check(text, int(random32() % 5) - 2, int(random32() % 70) - 3, run % 128 == 0);
   }
   std::cout << "PASS " << cases << " cases (" << corpusCases
-            << " corpus/boundary, 1000000 fuzz), exhaustive classes/mirrors/marks; workspace "
+            << " corpus/boundary, " << runs << " fuzz), exhaustive classes/mirrors/marks; workspace "
             << xp_bidi_workspace_size() << " bytes\n";
 }

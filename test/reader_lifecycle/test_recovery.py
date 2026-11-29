@@ -1,4 +1,5 @@
 """Compare real recovery policy and retained callbacks with the immutable native trace."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -169,6 +170,8 @@ def main():
                 'resource_lock_contract': '1156 message/option groups now hold ResourceAccess; '
                     'label sink locked, retained choice unlocked; all original events preserved',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

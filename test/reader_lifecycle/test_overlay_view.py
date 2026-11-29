@@ -1,4 +1,5 @@
 """Compare real owner overlay models and rows with both immutable historical traces."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -133,6 +134,8 @@ def main():
                 'limitations': 'pointer identity proves no replacement text copy at sinks, not allocation-stream parity; '
                                'paint-success fixture does not establish failed-scene or full entry integration',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

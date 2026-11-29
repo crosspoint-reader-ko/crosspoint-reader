@@ -1,4 +1,5 @@
 """Reject stale panel installation while preserving Back cancellation after failure."""
+from test_part import positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -35,6 +36,8 @@ def main():
         subprocess.run([str(compile_fixture('baseline'))], check=True, timeout=30)
         subprocess.run([str(compile_fixture('cancel-baseline', fixture='overlay_cancel_rejection.cpp'))],
                        check=True, timeout=30)
+        if positive_only():
+            return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

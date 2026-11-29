@@ -1,3 +1,4 @@
+from test_part import positive_only
 from legacy_page_native import source as legacy_page_source
 """Exercise extracted native child leaves with real nullable object allocation."""
 import hashlib
@@ -139,6 +140,8 @@ def main():
             baseline = run('native-child', native)
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout.endswith(b'native child allocation: 18 outer cases; three Rust sync capture failures; no lost Pages or captures\n')
+            if positive_only():
+                return
             for leaf in ('child_selection', 'child_dictionary', 'child_footnote'):
                 original = native_leaf(native, leaf)
                 before = ('for (auto& page : pages) page.release();' if leaf == 'child_selection'

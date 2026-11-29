@@ -1,4 +1,5 @@
 """Compare real owner status/title/row methods with the immutable historical trace."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -115,6 +116,8 @@ def candidate():
                 'geometry_radio_settings': 'silent physical aggregate snapshots; no invented getter events',
                 'scope': 'ordinary status/title/row methods under caller-held resource proof; no top-level render gate claim',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

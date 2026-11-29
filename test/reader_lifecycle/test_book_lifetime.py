@@ -9,6 +9,7 @@ The native BookHandle exists only in the unchanged comparison fixture. Normal
 host session loading now uses the same Rust book owner as shipping; observers
 record binding and teardown after the real operations.
 """
+from test_part import positive_only
 from pathlib import Path
 import gzip
 import hashlib
@@ -88,6 +89,8 @@ with tempfile.TemporaryDirectory(prefix='reader-book-lifetime-') as directory:
         print('failed text-reference lookup: both restored and initial positions remain open')
         raise SystemExit(0)
     assert result.stdout == expected, 'production lifetime trace differs from frozen reference'
+    if positive_only():
+        raise SystemExit(0)
     copied_repo = work / 'source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

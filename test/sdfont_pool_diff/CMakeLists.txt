@@ -33,3 +33,7 @@ add_executable(sdpool_abi Abi.cpp)
 target_include_directories(sdpool_abi PRIVATE ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont)
 target_link_libraries(sdpool_abi PRIVATE xp_ffi_host)
 add_test(NAME SdFontPoolAbi COMMAND sdpool_abi)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(HISTORICAL SdFontPoolDifferential BINARIES sdpool_reference sdpool_candidate)
+endif()

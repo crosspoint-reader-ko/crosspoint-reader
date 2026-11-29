@@ -276,3 +276,7 @@ if(TARGET SettingsTarget OR NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_D
   add_test(NAME SimpleScreenOwnerMatrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/owner_matrix.py
     $<TARGET_FILE:AppScreenOwners> $<TARGET_FILE:SettingsTarget> $<TARGET_FILE:BootSplashPixels>)
 endif()
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes()
+endif()

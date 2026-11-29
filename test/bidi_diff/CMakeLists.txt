@@ -36,6 +36,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/corpus.txt
   VERBATIM)
 add_custom_target(BidiCorpus DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/corpus.txt)
 add_dependencies(BidiDiff BidiCorpus)
+add_test(NAME BidiEdgeCases COMMAND BidiDiff ${CMAKE_CURRENT_BINARY_DIR}/corpus.txt --quick)
 add_test(NAME BidiDifferential COMMAND BidiDiff ${CMAKE_CURRENT_BINARY_DIR}/corpus.txt)
 
 add_executable(BidiWorkspaceLease workspace_lease.cpp ${REPO_ROOT}/lib/MiniBidi/RustBidi.cpp)
@@ -45,3 +46,7 @@ target_link_libraries(BidiWorkspaceLease PRIVATE xp_ffi_host)
 target_compile_options(BidiWorkspaceLease PRIVATE -UNDEBUG)
 add_test(NAME BidiWorkspaceLease COMMAND BidiWorkspaceLease)
 add_test(NAME BidiNativeWrappers COMMAND BidiWorkspaceLease --native)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(EXHAUSTIVE BidiDifferential)
+endif()

@@ -91,3 +91,7 @@ add_test(NAME ReaderFontReclaim
   COMMAND ${XP_FFI_CARGO} test --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-layout
     --test reader_font_reclaim --offline --locked)
 set_tests_properties(ReaderFontReclaim PROPERTIES WORKING_DIRECTORY ${REPO_ROOT}/rust)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes()
+endif()

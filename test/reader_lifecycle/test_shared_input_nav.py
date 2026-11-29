@@ -2,6 +2,7 @@
 
 Original complete traces remain immutable; no freeze path.
 """
+from test_part import positive_only
 import argparse
 import gzip
 import hashlib
@@ -191,7 +192,7 @@ def main():
                 assert actual == expected, (kind, 'entire unfiltered original trace/subset mismatch', digest(actual), digest(expected))
                 records.append({'kind': kind, 'actual_sha256': digest(actual), 'expected_sha256': digest(expected),
                                 'lines': len(actual.splitlines())})
-            if args.mode in ('nav', 'all'):
+            if args.mode in ('nav', 'all') and not positive_only():
                 original = (root / 'rust' / NAV_SOURCE).read_text()
                 before = 'if self.model(|state| state.panel_cursor) {'
                 begin = original.index('    fn page_overlay_rows(')

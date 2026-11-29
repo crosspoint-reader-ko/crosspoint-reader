@@ -1,4 +1,5 @@
 """Compare real clipping owner policy with immutable debug and release traces."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -185,6 +186,8 @@ def main():
                 'element_observation': 'one standalone enumeration event; physical metric view reconstruction is silent',
                 'resource_scope': 'silent existing caller lock; Page remains borrowed; Section published then dropped once',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

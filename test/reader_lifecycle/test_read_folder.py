@@ -1,4 +1,5 @@
 """Compare real Rust read-folder helpers with the authorized 100-case native capture."""
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -83,6 +84,8 @@ def main():
         after = b'for suffix in 2..=98 {'
         assert production.count(before) == 1, 'suffix-limit mutation must match exactly once'
         wrong = production.replace(before, after, 1)
+        if positive_only():
+            return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust,

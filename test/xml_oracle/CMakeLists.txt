@@ -54,3 +54,7 @@ add_test(NAME XmlRegressionGoldens COMMAND ${Python3_EXECUTABLE}
 
 target_sources(XmlConsumerOracle PRIVATE ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)
 target_include_directories(XmlConsumerOracle PRIVATE ${REPO_ROOT}/lib/expat)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(HISTORICAL XmlOracleGoldens XmlRegressionGoldens BINARIES XmlOracle)
+endif()

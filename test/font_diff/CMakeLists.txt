@@ -30,3 +30,7 @@ endif()
 add_test(NAME FontDiff COMMAND FontDiff ${FONT_DIFF_FIXTURE})
 
 add_test(NAME FontBuiltinGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_oracle.py $<TARGET_FILE:FontDiff>)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes(HISTORICAL FontBuiltinGolden)
+endif()

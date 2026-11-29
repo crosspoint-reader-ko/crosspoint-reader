@@ -1,4 +1,5 @@
 """Historical catalog-off settings trace, including duplicate and empty size callbacks."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -150,6 +151,8 @@ def main():
                 'policy_replacements': ['initial', 'remember', 'discard', 'paint'],
                 'observers': ['status_height', 'progress_height', 'snap'],
             }), flush=True)
+            if positive_only():
+                return
             for name, before, after in PHYSICAL_MUTANTS:
                 changed = replace_once(fixture, before, after)
                 result = run(changed, name)

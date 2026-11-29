@@ -1,4 +1,5 @@
 """Fault the real Rust packed metadata allocation and verify every release path."""
+from test_part import positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -63,6 +64,8 @@ def main():
             baseline = run('faults')
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout.endswith(b'metadata allocation: 20 cases; one allocation; failure, cancel, result and teardown release\n')
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

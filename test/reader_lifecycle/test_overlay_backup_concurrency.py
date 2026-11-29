@@ -1,4 +1,5 @@
 """Check owner disposal against actual GfxRenderer backup methods and a lock mutant."""
+from test_part import positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -42,6 +43,8 @@ def main():
             return binary
 
         subprocess.run([str(compile_fixture('baseline'))], check=True, timeout=30)
+        if positive_only():
+            return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

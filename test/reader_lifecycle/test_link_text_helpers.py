@@ -1,4 +1,5 @@
 """Compare the real EPUB link and summary helpers with their separate native captures."""
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -129,6 +130,8 @@ def main():
         }), flush=True)
 
         wrong = mutant(production, args.mode)
+        if positive_only():
+            return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust,

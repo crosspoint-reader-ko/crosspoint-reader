@@ -1,4 +1,5 @@
 """Compare real position extraction in loop and caller-held resource contexts."""
+from test_part import positive_only
 import gzip
 import hashlib
 import itertools
@@ -135,6 +136,8 @@ def main():
                     'fixture_sha256': fixture_hashes,
                 }), flush=True)
 
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

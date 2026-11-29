@@ -1,4 +1,5 @@
 """Compare ordinary EpubSession book rendering with both immutable historical traces."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -146,6 +147,8 @@ def candidate():
                 'page_lifetime': 'owned Page closes after contents; failed metadata retains Page until Section/error cleanup',
                 'geometry': 'separate margins callback; cheap scalar snapshot includes const-map TTF presence and fixed UI font',
             }), flush=True)
+            if positive_only():
+                return
             if not release:
                 before = b'if (!popup) return section(handle).startBuild(renderSpec(*spec));'
                 after = b'if (!popup) return section(handle).startBuild(renderSpec(*spec), [] {});'

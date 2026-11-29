@@ -1,4 +1,5 @@
 """Compare the ordinary EPUB owner with an immutable, explicitly locked trace."""
+from test_part import positive_only
 import collections
 import gzip
 import hashlib
@@ -130,6 +131,8 @@ def main():
                 'candidate_source_sha256': digest(production), 'fixture_sha256': fixture_hashes,
                 'policy': 'ordinary owner methods; typed historical hooks; no fixture decision dispatcher',
             }), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

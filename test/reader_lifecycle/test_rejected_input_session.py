@@ -1,4 +1,5 @@
 """Verify the exact physical sampler and real owner failed-scene admission."""
+from test_part import positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -33,14 +34,17 @@ with tempfile.TemporaryDirectory(prefix='reader-rejected-input-') as directory:
                         '-o', str(binary)], check=True)
         return binary
     subprocess.run([str(compile_fixture('snapshot', 'input_snapshot.cpp'))], check=True, timeout=30)
-    swapped = helper.replace('mappedInput.wasPressed(buttons[i])', 'mappedInput.wasReleased(buttons[i])', 1)
-    assert swapped != helper
-    (work / 'components/RustInputSnapshot.h').write_text(swapped)
-    failed = subprocess.run([str(compile_fixture('snapshot-order', 'input_snapshot.cpp'))],
-                            capture_output=True, text=True, timeout=30)
-    assert failed.returncode != 0 and 'physical snapshot probe order' in failed.stderr, failed.stderr
-    print('600 physical sampler cases passed; probe-order mutant rejected', flush=True)
+    if not positive_only():
+        swapped = helper.replace('mappedInput.wasPressed(buttons[i])', 'mappedInput.wasReleased(buttons[i])', 1)
+        assert swapped != helper
+        (work / 'components/RustInputSnapshot.h').write_text(swapped)
+        failed = subprocess.run([str(compile_fixture('snapshot-order', 'input_snapshot.cpp'))],
+                                capture_output=True, text=True, timeout=30)
+        assert failed.returncode != 0 and 'physical snapshot probe order' in failed.stderr, failed.stderr
+        print('600 physical sampler cases passed; probe-order mutant rejected', flush=True)
     subprocess.run([str(compile_fixture('owner', 'rejected_input_session.cpp'))], check=True, timeout=30)
+    if positive_only():
+        raise SystemExit(0)
     copied_repo = work / 'source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

@@ -1,4 +1,5 @@
 """Real bookmark owner versus immutable native traces with the approved lock projection."""
+from test_part import positive_only
 from pathlib import Path
 import gzip
 import hashlib
@@ -204,7 +205,7 @@ with tempfile.TemporaryDirectory(prefix='reader-bookmarks-') as directory:
                       'projection_event_counts': projection_counts,
                       'original_case_counts': case_counts,
                       'candidate_harness_sha256': digest(fixture.encode())}), flush=True)
-    if mutations:
+    if mutations and not positive_only():
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

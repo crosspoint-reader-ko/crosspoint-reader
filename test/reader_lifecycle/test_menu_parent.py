@@ -3,6 +3,7 @@
 The immutable original traces receive only explicitly counted resource scopes.
 The candidate trace is compared whole, without filtering callbacks or probes.
 """
+from test_part import positive_only
 import argparse
 import collections
 import gzip
@@ -268,6 +269,8 @@ def main():
                                            'real App child destroy/publish/unlock/result integration remains separate'])
                 (evidence / f'strip-{strip}.json').write_text(json.dumps(report, indent=2) + '\n')
                 print(json.dumps(report), flush=True)
+                if positive_only():
+                    continue
                 for name, module, before, after in MUTANTS:
                     changed = replace_once(source[module], before.encode(), after.encode())
                     file = copied_rust / PRODUCTION[module]
@@ -292,7 +295,7 @@ def main():
             assert (HERE / name).read_bytes() == frozen[strip], 'immutable menu golden changed'
         for path in fixture_paths:
             assert digest(path.read_bytes()) == fixture_hashes[str(path.relative_to(ROOT))], 'fixture source changed'
-    print(f'{test_name}: 11264 cases per strip configuration; exact counted lock projection; three Rust mutants rejected per configuration')
+    print(f'{test_name}: 11264 cases per strip configuration; exact counted lock projection')
 
 
 if __name__ == '__main__':

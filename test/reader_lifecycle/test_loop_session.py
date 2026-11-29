@@ -3,6 +3,7 @@
 Only the 144 approved discard scopes are added to the golden expectation.
 Every candidate event and both observations remain in the byte comparison.
 """
+from test_part import positive_only
 import argparse
 import collections
 import gzip
@@ -197,6 +198,8 @@ def main():
                        'baseline': 'immutable ' + golden_name}
             (evidence / 'baseline.json').write_text(json.dumps(summary, indent=2) + '\n')
             print(json.dumps(summary), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'; copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
             for name in ('scripts', 'lib', 'src'):

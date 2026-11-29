@@ -11,3 +11,7 @@ target_include_directories(HalContract_native PRIVATE
   ${REPO_ROOT}/lib/EpdFont ${REPO_ROOT}/rust/crates/xp-ffi/include)
 add_test(NAME HalContract.native COMMAND HalContract_native)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS generate.py)
+
+if(COMMAND xp_test_lanes)
+  xp_test_lanes()
+endif()

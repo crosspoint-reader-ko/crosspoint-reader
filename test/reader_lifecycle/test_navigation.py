@@ -1,4 +1,5 @@
 """Compare real Rust navigation methods with the frozen 1,882-case trace."""
+from test_part import positive_only
 from pathlib import Path
 import gzip
 import hashlib
@@ -70,6 +71,8 @@ with tempfile.TemporaryDirectory(prefix='reader-navigation-') as directory:
 
     actual = run(fixture, 'navigation')
     assert actual == checked_size_contract(gzip.decompress((HERE / 'navigation.golden.gz').read_bytes()))
+    if positive_only():
+        raise SystemExit(0)
     wrong_book = mutate(fixture, [
         ('return static_cast<Epub*>(book)->getBookSize();', 'return 0;'),
     ])

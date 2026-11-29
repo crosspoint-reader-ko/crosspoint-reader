@@ -3,6 +3,7 @@
 Only the approved ResourceAccess scopes are projected into the original trace.
 Every original event stays in order, with exact lock depths outside those scopes.
 """
+from test_part import positive_only
 import argparse
 import collections
 import gzip
@@ -308,6 +309,8 @@ def main():
                                            'real App child destroy/publish/unlock/result integration remains separate'])
                 (evidence / f'strip-{strip}.json').write_text(json.dumps(report, indent=2) + '\n')
                 print(json.dumps(report), flush=True)
+                if positive_only():
+                    continue
                 for name, module, before, after in MUTANTS:
                     changed = replace_once(source[module], before.encode(), after.encode())
                     file = copied_rust / PRODUCTION[module]
@@ -332,7 +335,7 @@ def main():
             assert (HERE / name).read_bytes() == frozen[strip], 'immutable child golden changed'
         for path in fixture_paths:
             assert digest(path.read_bytes()) == fixture_hashes[str(path.relative_to(ROOT))], 'fixture source changed'
-    print(f'{test_name}: 10240 cases per strip configuration; exact counted lock projection; three Rust mutants rejected per configuration')
+    print(f'{test_name}: 10240 cases per strip configuration; exact counted lock projection')
 
 
 if __name__ == '__main__':

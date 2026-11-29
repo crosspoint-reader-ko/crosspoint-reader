@@ -1,4 +1,5 @@
 """Exercise the actual owner completion against model-locked transitions."""
+from test_part import positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -36,6 +37,8 @@ with tempfile.TemporaryDirectory(prefix='reader-completion-') as directory:
                         *rust_link_flags(archive=archive), '-o', str(binary)], check=True)
         return binary
     subprocess.run([str(compile_fixture('completion'))], check=True, timeout=30)
+    if positive_only():
+        raise SystemExit(0)
     copied_repo = out / 'source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(source / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

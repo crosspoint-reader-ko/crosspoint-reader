@@ -1,4 +1,5 @@
 """Compare real owner More actions with extracted native menu construction."""
+from test_part import positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -73,6 +74,8 @@ def main():
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout == (b'more actions: 2048 native-order cases; two publication-gate '
                                        b'interleavings; configuration facts; recovery\n')
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

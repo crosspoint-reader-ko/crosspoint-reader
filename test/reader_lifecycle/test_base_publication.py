@@ -1,4 +1,5 @@
 """Run the production base publication helpers while a paint is blocked."""
+from test_part import positive_only
 from pathlib import Path
 import re
 import subprocess
@@ -89,6 +90,8 @@ def run_owner_publication():
         assert nested.returncode == -signal.SIGABRT and 'owner-nested-entry' in nested.stderr
         assert 'unexpected-nested-paint' not in nested.stderr
 
+        if positive_only():
+            return
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust,

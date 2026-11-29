@@ -3,6 +3,7 @@
 The original consuming/effect projection stays unchanged. Raw traces are also
 saved; the complete historical loop remains the candidate's fallback.
 """
+from test_part import positive_only
 from pathlib import Path
 import argparse
 import collections
@@ -228,6 +229,8 @@ def main():
                        'comparison': 'unchanged consuming/effect projection; full original C++ loop is fallback'}
             (evidence / 'baseline.json').write_text(json.dumps(summary, indent=2) + '\n')
             print(json.dumps(summary), flush=True)
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

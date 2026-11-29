@@ -1,4 +1,5 @@
 """Retain shared/base input coverage and add real EPUB book-touch/menu coverage."""
+from test_part import positive_only
 import argparse
 import gzip
 import hashlib
@@ -147,6 +148,8 @@ def main():
                     'extracted_methods_sha256': digest(extracted.read_bytes()), 'fixture_sha256': fixture_hashes,
                 }), flush=True)
 
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

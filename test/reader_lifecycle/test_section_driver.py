@@ -1,4 +1,5 @@
 """Build through the actual reader Section and compare frozen CP2 cache bytes."""
+from test_part import positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -86,6 +87,8 @@ def main():
     # This mutant checks the corresponding callback behavior on the actual owner.
     production_path = ROOT / 'rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs'
     production = production_path.read_bytes()
+    if positive_only():
+        return
     copied_repo = output / 'popup-mutant-source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

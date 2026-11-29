@@ -3,6 +3,7 @@
 This reuses the real overlay-input owner and existing fixture hooks. It does not
 capture, project, or overwrite a golden; rejection is injected deterministically.
 """
+from test_part import positive_only
 import argparse
 import gzip
 import hashlib
@@ -271,6 +272,8 @@ def main():
                 assert result.returncode == 0, (case, result.stderr.decode(errors='replace'))
                 assert ('PASS admission %d\n' % case).encode() in result.stdout
                 records.append({'case': case, 'stdout_sha256': digest(result.stdout), 'returncode': result.returncode})
+            if positive_only():
+                return
             copied = work / 'source'
             copied_rust = copied / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

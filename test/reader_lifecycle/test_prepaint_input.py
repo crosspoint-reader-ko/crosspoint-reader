@@ -1,4 +1,5 @@
 """Check real EPUB end-readiness publication before shared end-menu first paint."""
+from test_part import positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -54,6 +55,8 @@ def main():
 
             baseline = run('prepaint')
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

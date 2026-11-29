@@ -3,6 +3,7 @@
 The historical child-parent trace and this independent composition observe real
 guards. This test also checks mutex exclusion while physical I/O is paused.
 """
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -107,6 +108,8 @@ def main():
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout == b'clipping physical sequence: four exact success/failure routes, old metadata during I/O, atomic publication and teardown\n'
             report['baseline_stdout_sha256'] = digest(baseline.stdout)
+            if positive_only():
+                return
             copied = work / 'source'
             shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
             for name in ('scripts', 'lib', 'src'):

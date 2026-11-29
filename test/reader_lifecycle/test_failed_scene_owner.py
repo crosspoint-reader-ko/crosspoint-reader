@@ -2,6 +2,7 @@
 
 Use actual native toolbar/command faults and fail on unexpected physical calls.
 """
+from test_part import positive_only
 import argparse
 import hashlib
 import json
@@ -217,6 +218,8 @@ def main():
                 records.append({'case': case, 'returncode': result.returncode,
                                 'stdout_sha256': digest(result.stdout), 'stderr_sha256': digest(result.stderr)})
                 assert result.returncode == 0, (case, result.returncode, result.stderr.decode(errors='replace'))
+            if positive_only():
+                return
             copied = work / 'source'
             shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
             for name in ('scripts', 'lib', 'src'):

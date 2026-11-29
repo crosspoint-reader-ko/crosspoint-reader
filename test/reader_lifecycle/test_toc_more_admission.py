@@ -3,6 +3,7 @@
 Requires an app-test archive without reader-strips. Deterministic physical lock injection,
 with existing historical hooks, is not a real-thread race or full A1 proof.
 """
+from test_part import positive_only
 import argparse
 import gzip
 import hashlib
@@ -219,6 +220,8 @@ def main():
                     assert result.returncode == 0 and ('PASS ' + kind).encode() in result.stdout, (
                         'baseline failed', name, result.returncode, result.stderr.decode(errors='replace'))
                     records.append({'name': name, 'returncode': result.returncode, 'stdout_sha256': digest(result.stdout)})
+            if positive_only():
+                return
             copied = work / 'source'
             copied_rust = copied / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))

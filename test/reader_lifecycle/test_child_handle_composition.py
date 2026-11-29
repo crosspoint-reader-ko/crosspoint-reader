@@ -1,3 +1,4 @@
+from test_part import positive_only
 from legacy_page_native import source as legacy_page_source
 """Join shipping child factories and legacy callbacks through the real Rust App.
 
@@ -306,7 +307,7 @@ def main():
         (out/'result.json').write_text(json.dumps(records,indent=2)+'\n')
         print('production child composition:',len(records),'cases passed')
         rejected = []
-        if args.mutants:
+        if args.mutants and not positive_only():
             for mutant in mutants(native, owner, manager):
                 name = mutant['name']
                 changed = fixture(mutant['native'], mutant['owner'], mutant['manager'])

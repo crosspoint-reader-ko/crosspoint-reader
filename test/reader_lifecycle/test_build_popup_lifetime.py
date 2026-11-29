@@ -4,6 +4,7 @@ The fake Section stores the production pointer and owner context. Registration
 into native Section is covered separately by the book-render oracle/A1; this
 fixture does not claim a complete actual Section lifetime.
 """
+from test_part import positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -72,6 +73,8 @@ def main():
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout == (b'retained build popup: three real callback cases; frame expired; '
                                        b'same owner context\n')
+            if positive_only():
+                return
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
