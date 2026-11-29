@@ -4,6 +4,7 @@ on:
   push:
     branches: [develop]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -210,6 +211,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: '1.99.0'
+      CARGO_BUILD_JOBS: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      CTEST_PARALLEL_LEVEL: '4'
       CC: clang-22
       CXX: c++
     steps:
@@ -266,11 +270,10 @@ jobs:
       - name: Configure
         run: cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build
-        run: cmake --build build/test
-
-      - name: Run tests
-        run: ctest --test-dir build/test --output-on-failure -j
+      - name: Build and run host tests
+        env:
+          HOST_TEST_LANE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'default' }}
+        run: test/run_host_tests.sh "$HOST_TEST_LANE" build/test
 
   # This job is used as the PR required actions check, allows for changes to other steps in the future without breaking
   # PR requirements.
