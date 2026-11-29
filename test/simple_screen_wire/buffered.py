@@ -8,19 +8,23 @@ import re
 import struct
 import subprocess
 
-from verify import composed_sha256, HERE, check_emulator_image, check_identity, digest, distinct, panel_reference, read, require
+from keyboard import workload, heap_records
+from instructions import instruction_budget, scanning_ops
+from verify import composed_sha256, HERE, check_emulator_image, check_identity, distinct, panel_reference, read, require
 
 p = argparse.ArgumentParser()
 for key in ('base_run', 'final_run', 'base_elf', 'final_elf', 'nm', 'dest'):
     p.add_argument(key, type=Path)
 p.add_argument("--panel", required=True, choices=("x4", "uc8279d"))
+p.add_argument("--reference-role", choices=("base", "integration"), default="base")
+p.add_argument("--objdump", help="defaults to the objdump next to the supplied nm")
 p.add_argument("--pins", required=True, type=Path)
 p.add_argument("--reference-root", type=Path, default=HERE.parent / "panel_reference")
 p.add_argument("--addr2line", default="riscv32-esp-elf-addr2line")
 p.add_argument("--cli", help="offline flash composer (default: EINK_CLI or eink-qemu on PATH)")
 a = p.parse_args()
 pins = read(a.pins)
-roles = ("base", "release")
+roles = (a.reference_role, "release")
 distinct({role: pins[role]["firmware"] for role in roles}, roles)
 ref = panel_reference(a.reference_root)
 require(a.base_run.resolve() != a.final_run.resolve(), "cannot compare a capture with itself")
@@ -31,13 +35,11 @@ for role, capture, elf in zip(roles, (a.base_run, a.final_run), (a.base_elf, a.f
     events = ref.records(capture / "emu/run.jsonl")
     machine = "x4" if a.panel == "x4" else "x3"
     check_emulator_image(events[0], image, composed_sha256(image, machine, a.cli))
-    start = events[0]
-    require(start["machine"] == machine and
-            ("uc8279.uc8253=off" in start["qemu"]) == (a.panel == "uc8279d"), "wrong buffered panel")
-    script = capture / "emu/script.txt"
-    require(digest(script) == "4b077a177b709cf82974f09d731b7aaaa329f2bf683bb88e475d701c818064bb",
-            "wrong keyboard workload")
-    ref.validate_steps(events, script, capture / "emu")
+    workload(ref, capture, a.panel, read(a.reference_root / "goldens/keyboard.json"), events)
+    _, resets, _ = ref.wire(capture / "wire.txt", 0x20 if a.panel == "x4" else 0x12)
+    require(len(resets) == 1, "buffered route reset after boot")
+    for _ in heap_records(capture / "heap.bin", resets, True):
+        pass
     require(events[-1]["metrics"]["panel_refreshes"] == 15, "incomplete buffered-panel route")
 
 
@@ -96,6 +98,10 @@ rows = []
 for i,(before,after) in enumerate(zip(*spans)):
     rows.append(dict(update=i+1,base=before[2],release=after[2],delta=after[2]-before[2],
                      allocations_base=sizes[0][i],allocations_release=sizes[1][i]))
+objdump = a.objdump or a.nm.with_name(a.nm.name.removesuffix("nm") + "objdump")
+instruction_budget(rows, a.reference_role, a.panel, lambda: [
+    scanning_ops(objdump, elf, folder)
+    for elf, folder in ((a.base_elf, a.base_run), (a.final_elf, a.final_run))])
 require(refreshes == 15, 'wrong refresh count')
 for folder in (a.base_run, a.final_run):
     require(read(folder/'emu/metrics.json')['panel_refreshes'] == refreshes, 'inconsistent panel metrics')

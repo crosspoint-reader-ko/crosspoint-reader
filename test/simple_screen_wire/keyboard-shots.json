@@ -1,0 +1,53 @@
+{
+  "burst": [
+    [
+      "connectivity",
+      "903b4d3255ef4eb2bdf0ba812f495b8f25c6cdec504e581e89ded40d99aa0a39",
+      "a1af9fdbc8b4cbf151b7792f64a0000d7a9711ae40f1e9ecceafb75e6430fc3b"
+    ],
+    [
+      "koreader-settings",
+      "4b823e76687cb3b5a88d4d1cc787655b97b64ca8359240f3336cdc8c78280006",
+      "57e614b22a7f459e3d0e612b3c6ed2fc77aa0516e5bdb916d081c68ffdcd7abd"
+    ],
+    [
+      "keyboard-text",
+      "87401da0407798a8c55782dee48dec8264d9907b43baea7832be34a7f6d74fb7",
+      "6a7b0473039dc3fa40670bb6e84291257f00c8ebbf95d88ad1316bda22be0750"
+    ]
+  ],
+  "x4": [
+    [
+      "connectivity",
+      "abfc0fc58bf39b3c1ad66c0fd8109f4ec2597ce829718b123fab8a957175f093",
+      "203f377e5ba41755d8c2485fc836035a2b48649c52a05f447850bbc480b43eab"
+    ],
+    [
+      "koreader-settings",
+      "219015445ed156ce2af4a727eeab4d7c055ac049db0f4f1d673f69793e5426f3",
+      "e64bc47c576c57a05897f1aaa292a697e6b0702874960410f7cfbe425dc6ad4c"
+    ],
+    [
+      "keyboard-text",
+      "e6aeea4157ba048d9badcf9fc31020f82beac8e7b1d66133c05ab71ff19393c8",
+      "08db9a37219f81e447a7a600ec129211557cdac6e269c2e207f904a70cab0dd8"
+    ]
+  ],
+  "uc8279d": [
+    [
+      "connectivity",
+      "903b4d3255ef4eb2bdf0ba812f495b8f25c6cdec504e581e89ded40d99aa0a39",
+      "a1af9fdbc8b4cbf151b7792f64a0000d7a9711ae40f1e9ecceafb75e6430fc3b"
+    ],
+    [
+      "koreader-settings",
+      "4b823e76687cb3b5a88d4d1cc787655b97b64ca8359240f3336cdc8c78280006",
+      "57e614b22a7f459e3d0e612b3c6ed2fc77aa0516e5bdb916d081c68ffdcd7abd"
+    ],
+    [
+      "keyboard-text",
+      "87401da0407798a8c55782dee48dec8264d9907b43baea7832be34a7f6d74fb7",
+      "6a7b0473039dc3fa40670bb6e84291257f00c8ebbf95d88ad1316bda22be0750"
+    ]
+  ]
+}

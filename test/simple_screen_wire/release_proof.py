@@ -13,7 +13,8 @@ a = p.parse_args()
 owners = ('BootActivity::paintSplash()', 'SimpleScreenPresentation::paintBuffered()', 'xp_ffi::app::scene::simple::try_paint')
 capture = ('GfxRenderer::compareUiBands(', 'SimpleScreenPresentation::nextComparisonBand()', 'xp_native_simple_next_band',
            'SimpleScreenPresentation::beginComparison()', 'PreparedScreenText::beginPreparation()',
-           'PreparedTextLines::emit(', 'PreparedUiLabel::draw(',
+           'PreparedTextLines::emit(', 'PreparedUiLabel::draw(', 'PreparedScreenText::widgetMetric(',
+           'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(',
            'BootActivity::paintSplash()', 'SimpleScreenPresentation::paintBuffered()', 'xp_native_simple_screen',
            'xp_native_simple_chrome', 'xp_native_simple_release', 'xp_ffi::app::scene::simple::try_paint')
 release_owners = ('BootActivity::onEnter()', 'SettingsUiActivity::render(RenderLock&&)', 'xp_ffi::app::scene::paint')

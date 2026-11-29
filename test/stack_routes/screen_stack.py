@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import struct
 
+from widget_selectors import prove as prove_widget_selectors
+
 BASE = "fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4"
 SIMPLE = "xp_ffi::app::scene::simple::try_paint"
 RENDER = "xp_ui::ffi::render"
@@ -303,6 +305,7 @@ def audit(out, reference, mode):
         "xp_native_simple_",
         "xp_sd_font_",
         "std::unique_ptr<",
+        "(anonymous namespace)::Sequence<",
         "operator new",
         "operator delete",
         "<xp_core::font::runtime::",
@@ -353,11 +356,12 @@ def audit(out, reference, mode):
         else:
             raise AssertionError((caller, fmt))
 
-    prepared_edges = set()
-    prepared_widgets = set()
+    replay_skips = set()
+    widget_targets = {}
+    target_bindings = {}
 
     @cache
-    def best(n, clipped=False, fixed=False, ascii_only=False, sealed=False):
+    def best(n, clipped=False, fixed=False, ascii_only=False, sealed=False, phase="buffered", keyboard=False):
         paths = [([n], 0)]
         pixel = "GfxRenderer::drawPixel(int, int, bool) const"
         logger = "logPrintf(char const*, char const*, char const*, ...)"
@@ -365,11 +369,20 @@ def audit(out, reference, mode):
         ascii_only |= n.startswith("void freeink::ui::batteryIndicator")
 
         def possible(a, b):
-            if (a, b) in prepared_edges and not sealed:
+            targets = widget_targets.get(a)
+            if targets and b in targets["all"] and b not in targets[target_bindings["phases"][phase]]:
                 return False
-            if sealed:
-                if a in prepared_widgets and b.startswith("freeink::ui::GfxRendererTarget::"):
+            if phase == "preparation" and a == "PreparedScreenText::next()" and b.startswith("PreparedUiLabel::draw("):
+                return False
+            if phase == "replay":
+                if (a, b) in replay_skips:
                     return False
+                # next() draws the retained label and returns null on replay.
+                if a.startswith("PreparedScreenText::paint(") and b.startswith("PreparedUiLabel::prepare("):
+                    return False
+                if a == "PreparedScreenText::next()" and b.startswith(("operator new", "logPrintf(")):
+                    return False
+            if sealed:
                 if b.startswith("xp_ffi::font_sd::open") or b == "xp_native_sd_file_open":
                     return False
                 if a.startswith("GfxRenderer::drawUiText(") and b.startswith("freeink::ui::GfxRendererTarget::text("):
@@ -377,8 +390,8 @@ def audit(out, reference, mode):
 
             if clipped and (a, b) == (pixel, logger):
                 return False
-            if fixed and b.startswith("GfxRenderer::wrappedText"):
-                return False  # Single-line title, subtitle, clock and percentage.
+            if (fixed or keyboard) and b.startswith("GfxRenderer::wrappedText"):
+                return False  # Single-line header fields and SDK keyboard key labels.
             if (
                 fixed
                 and b == logger
@@ -414,16 +427,20 @@ def audit(out, reference, mode):
                     paths.append(([n, c], log_cost - frame[c]))
                     continue
                 visiting.add(c)
-                child, extra = best(c, clipped, fixed, ascii_only, sealed)
+                child, extra = best(c, clipped, fixed, ascii_only, sealed, phase, keyboard)
                 visiting.remove(c)
                 paths.append(([n, *child], extra))
         return max(paths, key=size)
 
     visiting = set()
 
-    def continuation(label, task, prefix, root, original=None, sealed=False):
-        chain, extra = best(root, label.startswith(("crash/", "legacy/crash")), sealed=sealed)
+    def continuation(label, task, prefix, root, original=None, sealed=False, phase="buffered"):
+        chain, extra = best(root, label.startswith(("crash/", "legacy/crash")), sealed=sealed or phase != "buffered",
+                            phase=phase, keyboard=root.startswith("void freeink::ui::keyboard<0u>"))
         record(label, task, [*prefix, *chain], original, extra)
+        if root.startswith(("PreparedHeader::paint(", "void freeink::ui::keyboard<0u>")):
+            result[label]["phase"] = phase
+            result[label]["widget_target"] = target_bindings["phases"][phase]
 
     def linked(*chain):
         for a, b in zip(chain, chain[1:]):
@@ -451,10 +468,17 @@ def audit(out, reference, mode):
 
         draw = "xp_ffi::textm::draw_pixels"
         run = next(n for n in frame if n.startswith("GfxRenderer::drawGlyphRun(") and n.endswith(" const"))
-        prepare = image.one(run + "::{lambda")
+        positioned = next((n for n in image.outgoing(run) if n.startswith("GfxRenderer::drawPositionedGlyphRun(")), run)
+        if positioned != run:
+            image.edge(run, positioned)
+            for label, row in routes.items():
+                ns = names(row)
+                if run in ns and "xp_native_draw_pixels" in ns:
+                    assert ns[ns.index(run) + 1] == positioned, ("missing positioned glyph frame", label)
+        prepare = image.one(positioned + "::{lambda")
         ensure = "GfxRenderer::ensureSdGlyphsResident(int, char const*, EpdFontFamily::Style, bool) const"
         for parent, path, callback, ending in (
-            (run, [run, "xp_native_draw_pixels", draw], prepare, [prepare, ensure, "xp_sd_font_prewarm", OBSERVE]),
+            (positioned, [positioned, "xp_native_draw_pixels", draw], prepare, [prepare, ensure, "xp_sd_font_prewarm", OBSERVE]),
             (
                 "<xp_ffi::text_run::Run>::draw_styled",
                 ["<xp_ffi::text_run::Run>::draw_styled", draw],
@@ -492,7 +516,7 @@ def audit(out, reference, mode):
         assert frame[NATIVE] == 0
         image.edge(NATIVE, ADAPTER)
     elif mode == "compare":
-        bind_prepared(image, indirect, prepared_edges, prepared_widgets)
+        target_bindings = bind_prepared(image, indirect, widget_targets, replay_skips)
         best.cache_clear()
         capture(out, image, routes, names, record, continuation, linked, indirect, excluded)
     historical_headers(image, routes, names, linked, continuation, record, mode)
@@ -528,6 +552,7 @@ def audit(out, reference, mode):
         reference=BASE,
         mode=mode,
         task_logger_bytes=log_cost,
+        widget_bindings=target_bindings,
         maxima={task: max((r["total"], k) for k, r in result.items() if r["task"] == task) for task in LIMITS},
         minimum_growing_margin=min(r["margin"] for r in result.values() if r["total"] > r["base"]),
         inherited_excess=inherited_excess,
@@ -668,11 +693,124 @@ def bind_header(im, sdk, linked, indirect, excluded):
         assert any("GfxRendererTarget::" + prefix + "(" in n for n in indirect[sdk])
 
 
-def bind_prepared(im, indirect, prepared_edges, widgets):
+ARCHIVED_UNCACHED_ELF = "fb6b90be7035195b4898b867138cde432a1143290c3a2d41f2bee1110f8c7647"
+SDK_TARGET = "freeink::ui::GfxRendererTarget"
+PREPARED_TARGET = "PreparedGfxTarget"
+
+
+def metric_phase(im, lookup):
+    # Both pass transitions store their enum in the same member. widgetMetric
+    # writes the bool& in a2 from that member before choosing append or take.
+    stores = {}
+    for func, value in (("beginPreparation", 1), ("beginBand", 3)):
+        block = im.blocks[f"PreparedScreenText::{func}()"]
+        store = re.search(rf"li\s+(\w+),{value}\n[^\n]*?sw\s+\1,(\d+)\(a0\)", block)
+        assert store, (func, value)
+        stores[func] = store
+    offset = stores["beginPreparation"][2]
+    assert offset == stores["beginBand"][2]
+    code = im.blocks[lookup]
+    check = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*?li\s+(\w+),1\n"
+                      r"(?:[^\n]*?mv\s+[^\n]+\n)?[^\n]*?bne\s+\1,\2,([0-9a-f]+) <[^\n]+\n"
+                      r"[^\n]*?sb\s+\1,0\(a2\)", code)
+    assert check and re.search(rf"^{check[3]}:[^\n]*?sb\s+zero,0\(a2\)", code, re.M), lookup
+    return {**{n: m[0] for n, m in stores.items()}, "lookup": check[0], "false_site": check[3]}
+
+
+def metric_guard(im, caller, cache_lookup, native):
+    """Show that measure=false bypasses every native metric site after the cache lookup."""
+    im.edge(caller, native)
+    im.edge(caller, cache_lookup)
+    rows = [m.groups() for m in re.finditer(
+        r"^\s*([0-9a-f]+):\s+[0-9a-f]+\s+(\w+)[ \t]*([^\n]*)$", im.blocks[caller], re.M
+    )]
+    (lookup,) = [i for i, (_, _, args) in enumerate(rows) if args.endswith("<" + cache_lookup + ">")]
+    native_sites = {pc for pc, _, args in rows if args.endswith("<" + native + ">")}
+    assert native_sites and all(i > lookup for i, (pc, _, _) in enumerate(rows) if pc in native_sites), caller
+    # widgetMetric(renderer, kind, bool&) receives the flag address in a2.
+    _, op, args = next(r for r in reversed(rows[:lookup]) if r[2].startswith("a2,"))
+    flag = re.fullmatch(r"a2,sp,(\d+)", args)
+    assert op == "addi" and flag, (caller, args)
+    loads = [i for i in range(lookup + 1, len(rows)) if rows[i][1] == "lbu" and
+             rows[i][2].endswith("," + flag[1] + "(sp)")]
+    (load,) = loads
+    # The phase flag must still be the byte written by widgetMetric.
+    for _, op, args in rows[lookup + 1:load]:
+        assert op not in ("jal", "jalr") and not (op in ("sb", "sh", "sw") and
+               args.endswith("," + flag[1] + "(sp)")), (caller, "unguarded metric flag", op, args)
+    reg = rows[load][2].split(",")[0]
+    guard = load + 1
+    while rows[guard][1] == "mv" and not rows[guard][2].startswith(reg + ","):
+        guard += 1
+    pc, branch, operands = rows[guard]
+    assert branch in ("beqz", "bnez") and operands.startswith(reg + ","), (caller, rows[guard])
+    at = {address: i for i, (address, _, _) in enumerate(rows)}
+
+    def reached(measure):
+        todo = [lookup + 1]
+        seen = set()
+        while todo:
+            i = todo.pop()
+            if i in seen:
+                continue
+            seen.add(i)
+            address, op, args = rows[i]
+            if address in native_sites or op == "ret":
+                continue
+            if op.startswith("b") or op == "j":
+                dest = re.search(r"(?:^|,)([0-9a-f]+) <", args)
+                assert dest and dest[1] in at and not load < at[dest[1]] <= guard, (caller, rows[i])
+                take = (branch == "bnez") == measure
+                if address != pc or take:
+                    todo.append(at[dest[1]])
+                if op == "j" or (address == pc and take):
+                    continue
+            assert op != "jr" and i + 1 < len(rows), (caller, rows[i])
+            todo.append(i + 1)
+        return {rows[i][0] for i in seen} & native_sites
+
+    assert reached(True) == native_sites and not reached(False), (caller, native, "unguarded metric call")
+    return dict(lookup=rows[lookup], read=rows[load], branch=rows[guard], native_calls=sorted(native_sites))
+
+
+def bind_prepared(im, indirect, widget_targets, replay_skips):
     # Both vtables use DrawTarget's ABI. Resolve the prepared-only continuation
     # separately from the original buffered call, which may still open an SD font.
-    table = "PreparedGfxTarget"
-    assert table in im.tables
+    header = im.one("PreparedHeader::paint(")
+    key = im.one("KeyboardEntryActivity::paintKey(")
+    selector = im.one("PreparedScreenText::keyboardTarget(")
+    header_selector = im.one("PreparedScreenText::preparingOrReplaying(")
+    owners = prove_widget_selectors(im, header, key, header_selector, selector, SDK_TARGET, PREPARED_TARGET)
+    bindings = {"owners": owners, "phases": {phase: row["table"] for phase, row in owners[header].items()}}
+    assert all(row == owners[key][phase]["table"] for phase, row in bindings["phases"].items())
+    for owner, select, widget in ((header, header_selector, "void freeink::ui::header<1u>"),
+                                  (key, selector, "void freeink::ui::keyboard<0u>")):
+        im.edge(owner, select)
+        im.edge(owner, im.one(widget))
+    metrics = {}
+    cache_lookup = next((n for n in im.frame if n.startswith("PreparedScreenText::widgetMetric(")), None)
+    if cache_lookup is None and im.digest != ARCHIVED_UNCACHED_ELF:
+        raise ValueError("prepared metric cache lookup missing from comparison ELF")
+    if cache_lookup:
+        label_draw = im.one("PreparedUiLabel::draw(")
+        (positioned,) = (n for n in im.outgoing(label_draw) if n.startswith("GfxRenderer::drawPositionedGlyphRun("))
+        bindings["replay_glyphs"] = im.edge(label_draw, positioned)
+        assert not any(n.startswith(("GfxRenderer::drawGlyphRun(", "GfxRenderer::glyphBaseline(",
+                                     "GfxRenderer::resolveTextFontId(")) for n in im.outgoing(label_draw)), label_draw
+        bindings["metric_phase"] = metric_phase(im, cache_lookup)
+    for slot, method in ((16, "measureText"), (20, "lineHeight"), (24, "inkBounds")):
+        caller, prepared_fact = im.slot(PREPARED_TARGET, slot)
+        native, native_fact = im.slot(SDK_TARGET, slot)
+        assert caller.startswith(f"{PREPARED_TARGET}::{method}(") and native.startswith(f"{SDK_TARGET}::{method}(")
+        if cache_lookup:
+            guard = metric_guard(im, caller, cache_lookup, native)
+            replay_skips.add((caller, native))
+        else:
+            im.edge(caller, native)
+            guard = None  # Archived pre-fix image forwarded all three queries even on replay.
+        metrics[method] = dict(prepared_slot=prepared_fact, buffered_slot=native_fact, cache_guard=guard)
+    bindings["metrics"] = metrics
+    widgets = set()
     text = im.one("PreparedGfxTarget::text(")
     for name in im.blocks:
         if name.startswith(("void freeink::ui::header<1u>", "void freeink::ui::keyboard<0u>",
@@ -703,11 +841,13 @@ def bind_prepared(im, indirect, prepared_edges, widgets):
                 evidence.extend([lines[spill], load[0]])
             slot = int(load[1])
             assert slot in (16,20,24,28,32,36,40,44,48), (name, line, load[0])
-            target, fact = im.slot(table, slot)
-            im.proof[name,target] = list(dict.fromkeys([*im.proof.get((name,target), []), *evidence, fact]))
-            if target.startswith("PreparedGfxTarget::"):
-                prepared_edges.add((name,target))
-            indirect[name].add(target)
+            targets = widget_targets.setdefault(name, {"all": set(), SDK_TARGET: set(), PREPARED_TARGET: set()})
+            for table in (SDK_TARGET, PREPARED_TARGET):
+                target, fact = im.slot(table, slot)
+                targets[table].add(target)
+                targets["all"].add(target)
+                im.proof[name, target] = list(dict.fromkeys([*im.proof.get((name, target), []), *evidence, fact]))
+                indirect[name].add(target)
     assert any(text in indirect[n] for n in widgets)
     width = im.one("(anonymous namespace)::Measurement::width(")
     layout = im.one("PreparedUiLabel::layout(")
@@ -717,6 +857,7 @@ def bind_prepared(im, indirect, prepared_edges, widgets):
         im.indirect(caller, width, register, im.initializer(layout,width))
         indirect[caller].add(width)
     im.edge(width, im.one("GfxRenderer::getTextWidth("))
+    return bindings
 
 
 def capture(out, im, routes, names, record, continuation, linked, indirect, excluded):
@@ -782,9 +923,16 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
 
     def qualify_chrome(label, prefix, task="render"):
         for n in sorted({header, prepared, *themes, *indirect[chrome]}):
-            continuation(label + "/" + n, task, prefix + [chrome], n)
-            if n == header or n in themes:
-                continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
+            if n == header:
+                if not label.endswith("/band"):
+                    continuation(label + "/" + n, task, prefix + [chrome], n)
+                if not label.endswith("/buffered"):
+                    for segment, phase in (("preparation", "preparation"), ("sealed", "replay")):
+                        continuation(f"{label}/{segment}/{n}", task, prefix + [chrome], n, phase=phase)
+            else:
+                continuation(label + "/" + n, task, prefix + [chrome], n)
+                if n in themes:
+                    continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
 
     constructor = one(P + "SimpleScreenPresentation(")
     destructor = one(P + "~SimpleScreenPresentation(")
@@ -906,9 +1054,13 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             if "keyboard::NativeHost" in owner:
                 key = one("KeyboardEntryActivity::paintKey(")
                 linked("xp_keyboard_draw_key", key)
-                continuation(owner_key + "/sealed-key", task,
-                             converted + [RESOURCE, paint_callback, "xp_keyboard_draw_key", key],
-                             one("void freeink::ui::keyboard<0u>"), sealed=True)
+                for segment, phase in (("buffered-key", "buffered"), ("preparation-key", "preparation"),
+                                       ("sealed-key", "replay")):
+                    continuation(owner_key + "/" + segment, task,
+                                 converted + [RESOURCE, paint_callback, "xp_keyboard_draw_key", key],
+                                 one("void freeink::ui::keyboard<0u>"),
+                                 original="rust-keyboard-sdk-key-truncate-sd-open" if phase == "buffered" else None,
+                                 phase=phase)
             for path, root in source_roots:
                 continuation(owner_key + "/sealed/" + root, task, converted + [RESOURCE, paint_callback] + path, root,
                              sealed=True)
@@ -1114,7 +1266,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         one("GfxRenderer::compareUiBands("),
     ):
         im.edge(splash, n)
-        continuation("boot/" + n, "loop", boot_prefix, n)
+        continuation(BOOT_BANDS if n.startswith("GfxRenderer::compareUiBands(") else "boot/" + n, "loop", boot_prefix, n)
     metrics = one("BootSplashPresentation::textWidth(")
     center = "<xp_ui::boot::view::View>::centered"
     prep = one("BootSplashPresentation::prepare(")
@@ -1140,23 +1292,85 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         continuation("boot/" + mode, "loop", boot_prefix + pre + cpp_render[:-1] + raster, callback)
 
 
+BOOT_BANDS = "boot/compare-ui-bands"
+BOOT_SPELLINGS = (
+    BOOT_BANDS,
+    "boot/GfxRenderer::compareUiBands(XpUiScene const&, XpUiPaint const*) const",
+    "boot/GfxRenderer::compareUiBands(XpUiScene const&, XpUiPaint const*, PreparedScreenText&) const",
+)
+HEADER_PAINT = "PreparedHeader::paint(GfxRenderer const&) const"
+SETTINGS_HEADER = "inherited/s1-render-header-BaseTheme--owned-list-header-bookmarks"
+
+
+def boot_key(routes):
+    found = routes.keys() & set(BOOT_SPELLINGS)
+    if len(found) != 1:
+        raise ValueError(f"expected exactly one boot band comparison route, found {sorted(found)}")
+    return found.pop()
+
+
 def check_parent(report, parent):
     if parent["mode"] != report["mode"] or parent["elf"] == report["elf"]:
         raise ValueError("expected a distinct parent ELF in the same build mode")
-    keys = parent["routes"].keys() & report["routes"].keys()
-    settings = "inherited/s1-render-header-BaseTheme--owned-list-header-bookmarks"
-    required = {settings}
+    old, new = parent["routes"], report["routes"]
+    pairs = {key: [key] for key in old}
+    required = {SETTINGS_HEADER}
     if report["mode"] == "compare":
-        required.update("crash/" + phase + "/PreparedHeader::paint(GfxRenderer const&) const"
-                        for phase in ("buffered", "band"))
-    if not required <= keys:
-        raise ValueError(f"matching parent and candidate routes missing: {sorted(required - keys)}")
-    growing = {k: report["routes"][k] for k in keys if report["routes"][k]["total"] > parent["routes"][k]["total"]}
-    failures = sorted(k for k, row in growing.items() if row["margin"] < 800)
-    report["parent"] = dict(elf=parent["elf"], matched=len(keys), growing=len(growing),
-                            minimum_growing_margin=min((r["margin"] for r in growing.values()), default=None),
-                            protected={k: [parent["routes"][k]["total"], report["routes"][k]["total"]]
-                                       for k in sorted(required)}, failures=failures)
+        pairs[boot_key(old)] = [boot_key(new)]
+        buffered_key = "render/keyboard/view/buffered-key"
+        source_key = "source/rust-keyboard-sdk-key-truncate-sd-open"
+        if buffered_key not in old and "widget_bindings" in report:
+            pairs[source_key].append(buffered_key)
+        for owner in ("settings", "crash"):
+            band = f"{owner}/band/"
+            previous = band + HEADER_PAINT
+            replay = band + "sealed/" + HEADER_PAINT
+            preparing = band + "preparation/" + HEADER_PAINT
+            if replay in old:
+                # A report with separate pass bounds already has the comparable replay row.
+                # The superseded duplicate under 'band' used the buffered target.
+                if previous in old:
+                    pairs[previous] = [f"{owner}/buffered/" + HEADER_PAINT]
+            else:
+                if previous not in old:
+                    raise ValueError(f"parent missing band header: {previous}")
+                pairs[previous] = [replay]
+                if "widget_bindings" in report:
+                    pairs[previous].append(preparing)
+            obsolete = f"{owner}/buffered/sealed/{HEADER_PAINT}"
+            if obsolete in old:
+                # This archived bound used the prepared target during the buffered pass.
+                pairs[obsolete] = [replay]
+            if owner == "crash":
+                required.update((replay, f"{owner}/buffered/" + HEADER_PAINT))
+        required.add(boot_key(new))
+    missing = {key: [k for k in targets if k not in new] for key, targets in pairs.items()
+               if any(k not in new for k in targets)}
+    if missing:
+        raise ValueError(f"parent routes missing from candidate: {missing}")
+    totals = {}
+    dispositions = {}
+    for key, targets in pairs.items():
+        if targets != [key]:
+            dispositions[key] = {}
+        for target in targets:
+            before, after = old[key], new[target]
+            if before["task"] != after["task"]:
+                raise ValueError(f"task changed for {key} -> {target}")
+            values = [before["total"], after["total"]]
+            if targets != [key]:
+                dispositions[key][target] = values
+            # More than one historical spelling can bind a target. Enforce the tighter bound.
+            if target not in totals or before["total"] < totals[target][0]:
+                totals[target] = values
+    if required - totals.keys():
+        raise ValueError(f"missing protected parent comparisons: {sorted(required - totals.keys())}")
+    growing = {k: LIMITS[new[k]["task"]] - after for k, (before, after) in totals.items() if after > before}
+    failures = sorted(k for k, margin in growing.items() if margin < 800)
+    report["parent"] = dict(elf=parent["elf"], matched=len(pairs), compared=len(totals), growing=len(growing),
+                            minimum_growing_margin=min(growing.values(), default=None),
+                            dispositions=dispositions, added=sorted(new.keys() - totals.keys()),
+                            protected={k: totals[k] for k in sorted(required)}, failures=failures)
     report["failures"] = sorted(set(report["failures"]) | set(failures))
 
 
@@ -1173,7 +1387,7 @@ if __name__ == "__main__":
     report = audit(args.audit, args.base_audit, args.mode)
     if args.parent_report:
         check_parent(report, read(args.parent_report))
-        print("Integration parent", report["parent"])
+        print("Integration parent", {k: v for k, v in report["parent"].items() if k != "added"})
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print({k: report[k] for k in ("mode", "elf", "maxima", "minimum_growing_margin", "growing")})
     if report["failures"]:

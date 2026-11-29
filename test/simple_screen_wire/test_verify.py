@@ -1,11 +1,14 @@
 from pathlib import Path
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-from verify import HERE, check_emulator_image, panel_reference, check_identity, distinct, inventory, read, verify_bands
+from instructions import instruction_budget
+from keyboard import diagnostic_burst
+from verify import INTEGRATION_SOURCE, verify_role, HERE, check_emulator_image, panel_reference, check_identity, distinct, inventory, read, verify_bands
 
 
 class SimpleScreenWire(unittest.TestCase):
@@ -39,6 +42,46 @@ class SimpleScreenWire(unittest.TestCase):
             check_identity(Reference, "base", base, hashes["release"], "addr2line")
         with self.assertRaisesRegex(ValueError, "independent image pins"):
             check_identity(Reference, "base", dict(base, firmware=hashes["release"]), hashes["release"], "addr2line")
+
+    def test_copied_release_cannot_serve_as_integration_parent(self):
+        class Parent:
+            @staticmethod
+            def identity(*args):
+                return {"firmware": expected}
+
+        expected = {"firmware.bin": "1" * 64, "firmware.elf": "2" * 64}
+        release = {"firmware.bin": "3" * 64, "firmware.elf": "4" * 64}
+        cases = read(HERE / "cases.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "release"
+            source.mkdir()
+            (source / "firmware-id.json").write_text(json.dumps(release))
+            for case in cases:
+                (source / case).mkdir()
+            copied = Path(shutil.copytree(source, root / "unit-parent"))
+            pin = dict(source=INTEGRATION_SOURCE, image=tmp, firmware=expected)
+            with self.assertRaisesRegex(ValueError, "capture used a different build"):
+                verify_role(Parent, copied, "integration", pin, cases, "addr2line")
+            with self.assertRaisesRegex(ValueError, "wrong integration parent revision"):
+                verify_role(Parent, copied, "integration", dict(pin, source="a" * 40), cases, "addr2line")
+
+    def test_every_integration_interval_enforces_one_part_per_thousand(self):
+        for index in range(15):
+            rows = [dict(base=10000, release=10010) for _ in range(15)]
+            instruction_budget(rows, "integration", "x4", None)
+            rows[index]["release"] += 1
+            with self.subTest(update=index + 1), self.assertRaisesRegex(ValueError, "0.1% instruction budget"):
+                instruction_budget(rows, "integration", "x4", None)
+
+    def test_diagnostic_burst_only_accepts_the_reviewed_interval(self):
+        frames = [str(i) for i in range(237)]
+        self.assertEqual(diagnostic_burst(frames, frames, 16), [])
+        allowed = frames[:148] + frames[160:]
+        self.assertEqual(diagnostic_burst(frames, allowed, 15), [("delete", 148, 160, 148, 148)])
+        for candidate, count in ((allowed, 16), (frames[:147] + frames[159:], 15)):
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                diagnostic_burst(frames, candidate, count)
 
     def test_paced_start_digest_at_the_same_paths(self):
         image = Path("/firmware")

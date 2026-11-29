@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "panel_reference"))
 from flash_image import check_flash, composed_sha256
 
+INTEGRATION_SOURCE = "3c2d128be1bcaa2b24922638e5b8c2b95f50e6df"
 ROLES = ("base", "release", "comparison")
 
 
@@ -51,6 +52,8 @@ def distinct(fingerprints, roles=ROLES):
 
 def check_identity(ref, role, pin, manifest, addr2line):
     image = Path(pin["image"]).resolve()
+    if role == "integration":
+        require(pin["source"] == INTEGRATION_SOURCE, "wrong integration parent revision")
     expected = pin["firmware"]
     require(ref.identity(image, pin["source"], role == "base", addr2line)["firmware"] == expected,
             f"{role}: build disagrees with independent image pins")
@@ -90,6 +93,7 @@ def verify_case(ref, folder, spec, image, role, flash_sha):
     events = ref.records(emu / "run.jsonl")
     ref.validate_steps(events, steps, emu)
     start = events[0]
+    require(start["machine"] == "x3" and "uc8279.uc8253=off" not in start["qemu"], "wrong paced panel")
     check_emulator_image(start, image, flash_sha)
     console = ref.records(emu / "console.jsonl")
     frames, resets, refreshes = ref.wire(folder / "wire.txt")
@@ -122,25 +126,29 @@ def verify_case(ref, folder, spec, image, role, flash_sha):
     return dict(cs=len(cs), refreshes=refreshes, shots=segments)
 
 
+def verify_role(ref, folder, role, pin, cases, addr2line, cli=None):
+    inventory(folder, cases)
+    image = check_identity(ref, role, pin, read(folder / "firmware-id.json"), addr2line)
+    flash_sha = composed_sha256(image, "x3", cli)
+    return {name: verify_case(ref, folder / name, spec, image, role, flash_sha) for name, spec in cases.items()}
+
+
 def verify(root, pins, labels, ref, addr2line, cli=None):
     cases = read(HERE / "cases.json")
     require(len(cases) == 12 and sum(len(c["shots"]) for c in cases.values()) == 38, "wrong frozen inventory")
-    distinct({role: p["firmware"] for role, p in pins.items()})
-    require(len(set(labels.values())) == len(ROLES), "cannot compare a capture with itself")
+    roles = ("base", "integration", "release", "comparison") if "integration" in labels else ROLES
+    distinct({role: p["firmware"] for role, p in pins.items()}, roles)
+    require(len({(root / label).resolve() for label in labels.values()}) == len(roles), "cannot compare a capture with itself")
     result = {}
-    for role in ROLES:
+    for role in roles:
         folder = root / labels[role]
-        inventory(folder, cases)
-        image = check_identity(ref, role, pins[role], read(folder / "firmware-id.json"), addr2line)
-        flash_sha = composed_sha256(image, "x3", cli)
-        result[role] = {}
-        for name, spec in cases.items():
-            case = folder / name
-            measurements = verify_case(ref, case, spec, image, role, flash_sha)
+        result[role] = verify_role(ref, folder, role, pins[role], cases, addr2line, cli)
+        for name, measurements in result[role].items():
             if role != "base":
-                ref.compare(root / labels["base"] / name / "wire.txt", case / "wire.txt")
-                require(measurements == result["base"][name], f"{case}: checkpoint differed")
-            result[role][name] = measurements
+                ref.compare(root / labels["base"] / name / "wire.txt", folder / name / "wire.txt")
+                if role in ("release", "comparison") and "integration" in labels:
+                    ref.compare(root / labels["integration"] / name / "wire.txt", folder / name / "wire.txt")
+                require(measurements == result["base"][name], f"{folder / name}: checkpoint differed")
     return result
 
 
@@ -153,9 +161,18 @@ if __name__ == "__main__":
     for role in ROLES:
         parser.add_argument("--" + role, required=True)
     parser.add_argument("--cli", help="offline flash composer (default: EINK_CLI or eink-qemu on PATH)")
+    parser.add_argument("--integration", help="directory of actual unit parent captures")
+    parser.add_argument("--integration-pins", type=Path, help="independent release pin for that parent")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    result = verify(args.root, read(args.pins), {r: getattr(args, r) for r in ROLES}, panel_reference(args.reference_root), args.addr2line, args.cli)
+    pins = read(args.pins)
+    labels = {r: getattr(args, r) for r in ROLES}
+    if args.integration or args.integration_pins:
+        if not (args.integration and args.integration_pins):
+            parser.error("integration directory and integration pins must be supplied together")
+        pins["integration"] = read(args.integration_pins)["release"]
+        labels["integration"] = args.integration
+    result = verify(args.root, pins, labels, panel_reference(args.reference_root), args.addr2line, args.cli)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     for role, cases in result.items():
         print(role, len(cases), "cases,", sum(c["cs"] for c in cases.values()), "CS frames,",
