@@ -28,6 +28,7 @@ class SettingsUiActivity : public RustActivityAdapter {
   void render(RenderLock&& lock) override;
 
  protected:
+  bool initializeUi();
   bool hasUiStorage() const { return commands != nullptr; }
   virtual int listCount() const = 0;
   virtual void prepareRows() {}

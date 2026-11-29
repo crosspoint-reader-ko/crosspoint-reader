@@ -1,6 +1,7 @@
 #pragma once
 #include <I18n.h>
 
+#include <atomic>
 #include <functional>
 #include <span>
 #include <string>
@@ -186,6 +187,7 @@ struct SettingInfo {
 // its option popup, or launches its sub-screen.
 class SettingsActivity final : public SettingsUiActivity {
   const SettingsSection section;
+  std::atomic<bool> entryReady{false};
   bool rowsNeedRebuild = false;
   SettingsRowsLock::State rowsState;
   XpUiSettingsQuickResume quickResume{};

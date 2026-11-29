@@ -117,6 +117,7 @@ struct SettingsUiActivity {
   void render(RenderLock&&) { paint(); }
 };
 struct SettingsActivity : SettingsUiActivity {
+  std::atomic<bool> entryReady{true};
   GfxRenderer& renderer;
   Popup optionPopup;
   int mappedInput{};

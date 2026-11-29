@@ -83,6 +83,7 @@ struct SettingsUiActivity : RustActivityAdapter {
   const char* text(uint32_t handle) const;
 };
 struct SettingsActivity : SettingsUiActivity {
+  std::atomic<bool> entryReady{true};
   int section = XP_UI_SETTINGS_SECTION_DISPLAY;
   int renderer = 0, mappedInput = 0;
   struct {

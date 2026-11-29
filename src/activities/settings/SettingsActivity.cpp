@@ -156,7 +156,7 @@ void SettingsActivity::rebuildSettings() {
     }
   }
   // A paint can still borrow the old strings after its scene has been built.
-  rowsNeedRebuild = !paint.ownsLock();
+  rowsNeedRebuild = !paint.ownsLock() && entryReady.load(std::memory_order_relaxed);
   if (!rowsNeedRebuild) rebuildRowItems();
 }
 
@@ -165,8 +165,7 @@ SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& ma
     : SettingsUiActivity("Settings", renderer, mappedInput, XP_UI_SETTINGS_SECTION), section(section) {}
 
 void SettingsActivity::onEnter() {
-  SettingsUiActivity::onEnter();
-  if (!hasUiStorage()) return;
+  if (!initializeUi()) return;
 
   quickResume.preserve =
       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT;
@@ -174,6 +173,8 @@ void SettingsActivity::onEnter() {
   syncQuickResumeTimeoutForSleepScreen(/*sleepScreenChanged=*/true, /*quickResumeTimeoutChanged=*/false);
 
   rebuildSettings();
+  entryReady.store(true, std::memory_order_release);
+  requestUpdate();
 }
 
 // Rebuilds rowValues_/rowItems_ (label + actionValue) for settings.
@@ -523,6 +524,8 @@ bool SettingsActivity::buildRustScene(XpUiScene& scene) {
 }
 
 void SettingsActivity::render(RenderLock&& lock) {
+  // Navigation publishes the section before its entry callback runs.
+  if (!entryReady.load(std::memory_order_acquire)) return;
   if (optionPopup.processRender(renderer, mappedInput)) return;
   SettingsUiActivity::render(std::move(lock));
 }

@@ -31,6 +31,10 @@ bool SettingsUiActivity::reserveCommands(uint16_t count) {
 }
 
 void SettingsUiActivity::onEnter() {
+  if (initializeUi() && kind != XP_UI_SETTINGS_SYNC) requestUpdate();
+}
+
+bool SettingsUiActivity::initializeUi() {
   Activity::onEnter();
   publication.ready = false;
   xp_ui_settings_list_init(&state, 0);
@@ -61,9 +65,9 @@ void SettingsUiActivity::onEnter() {
   }
   if (!reserveCommands(initialCommands)) {
     onBackButton();
-    return;
+    return false;
   }
-  if (kind != XP_UI_SETTINGS_SYNC) requestUpdate();
+  return true;
 }
 
 void SettingsUiActivity::onExit() {
