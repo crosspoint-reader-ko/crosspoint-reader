@@ -54,6 +54,12 @@ void initialUpdate() {
   assert(section->commandCapacity == 48 && section->listCount() > 0);
   assert(section->rowItems_.size() == static_cast<size_t>(section->listCount()));
   ++updates;
+  // Consume the new request immediately, while the entry callback is still on the stack.
+  const auto before = panel->refreshes;
+  section->render(RenderLock{});
+  assert(panel->refreshes == before + 1 && section->routingReady());
+  assert(section->publishedHits.first_index == 0 && section->publishedHits.count > 0);
+  assert(section->rowAt(0) && section->rowAt(0)->label);
 }
 
 extern "C" void test_push(void (*)());
@@ -89,11 +95,6 @@ int main() {
       continue;
     }
     assert(updates == 1);
-    const auto before = display.refreshes;
-    owner.render(RenderLock{});
-    assert(display.refreshes == before + 1 && owner.routingReady());
-    assert(owner.publishedHits.first_index == 0 && owner.publishedHits.count > 0);
-    assert(owner.rowAt(0) && owner.rowAt(0)->label);
     owner.onExit();
   }
   puts("All six section pushes consumed an early draw and published initialized rows on their first eligible paint.");
