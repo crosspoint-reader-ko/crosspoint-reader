@@ -1,5 +1,6 @@
 """Compare the Rust family directly with independently frozen native traces."""
 import gzip
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -9,6 +10,9 @@ ROOT = HERE.parent.parent
 
 
 def rust_trace(binary):
+    binary_dir = os.environ.get('XP_HOME_TEST_BINS')
+    if binary_dir:
+        return subprocess.check_output([Path(binary_dir) / binary], cwd=ROOT / 'rust')
     return subprocess.run(
         ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(HERE / "rust/Cargo.toml"), "--bin", binary],
         cwd=ROOT / "rust", check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

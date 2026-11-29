@@ -231,6 +231,7 @@ def mismatch(actual, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--archive-on', type=Path)
     parser.add_argument('--release-log', action='store_true')
     parser.add_argument('--freeze-original', action='store_true')
     parser.add_argument('--evidence-dir', type=Path, default=os.environ.get('XP_CHILD_EVIDENCE_DIR'))
@@ -260,9 +261,10 @@ def main():
             flags = rust_link_flags()
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
-            shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            if not (positive_only() and args.archive_on):
+                shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
+                for name in ('scripts', 'lib', 'src'):
+                    (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
             target = work / 'target'
 
             def build(strip):
@@ -292,7 +294,7 @@ def main():
                 assert len(original.splitlines()) == expected_lines
                 expected, projections = project(original, strip)
                 (evidence / f'strip-{strip}.projected').write_bytes(expected)
-                baseline = run(f'baseline-{strip}', strip, build(strip) if strip else None)
+                baseline = run(f'baseline-{strip}', strip, (args.archive_on or build(strip)) if strip else None)
                 assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
                 assert baseline.stdout == expected, mismatch(baseline.stdout, expected)
                 report = dict(test_name=test_name, strip=strip, cases=10240,

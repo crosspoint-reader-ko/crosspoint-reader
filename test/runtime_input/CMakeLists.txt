@@ -1,4 +1,4 @@
 add_test(NAME runtime_input_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native.py)
-add_test(NAME runtime_input_shipping
-  COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust
-    cargo test --offline --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
+xp_rust_test(runtime_input_shipping ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
+  DOCS ARGS --offline)

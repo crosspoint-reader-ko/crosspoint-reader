@@ -47,7 +47,9 @@ add_test(NAME keyboard_mapping COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
 add_test(NAME keyboard_routed_input COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/routed_input.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME keyboard_native_sources COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_sources.py)
 
-add_test(NAME keyboard_parent_stack COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/parent-stack-target cargo test --offline --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml --test parent_stack)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
+xp_rust_test(keyboard_parent_stack ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
+  ARGS --offline --test parent_stack)
 
 if(COMMAND xp_test_lanes)
   xp_test_lanes(HISTORICAL keyboard_cpp_oracle)

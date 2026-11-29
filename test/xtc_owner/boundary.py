@@ -5,12 +5,15 @@ from pathlib import Path
 import subprocess
 p = argparse.ArgumentParser()
 p.add_argument('--out', type=Path, required=True)
+p.add_argument('--binary', type=Path)
 a = p.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 root = Path(__file__).resolve().parent
-subprocess.run(['cargo', 'build', '--manifest-path', str(root/'rust/Cargo.toml'), '--bin', 'xtc-boundary',
-                '--offline', '--locked', '--target-dir', str(a.out/'target')], check=True)
-exe = a.out/'target/debug/xtc-boundary'
+exe = a.binary
+if exe is None:
+    subprocess.run(['cargo', 'build', '--manifest-path', str(root/'rust/Cargo.toml'), '--bin', 'xtc-boundary',
+                    '--offline', '--locked', '--target-dir', str(a.out/'target')], check=True)
+    exe = a.out/'target/debug/xtc-boundary'
 count = 0
 for kind, values in [('chapter', [76695843, 76695844, 76695845, 153391690, 4294967295]),
                      ('stream', [2147483646, 2147483647, 2147483648, 4294967295])]:

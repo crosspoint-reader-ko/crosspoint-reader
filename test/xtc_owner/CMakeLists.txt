@@ -12,7 +12,9 @@ add_executable(XtcOwnerContract Contract.cpp
 target_include_directories(XtcOwnerContract PRIVATE stubs ${REPO_ROOT}/test/book_io/stubs ${REPO_ROOT}/lib/Xtc)
 target_link_libraries(XtcOwnerContract PRIVATE xp_ffi_host)
 add_test(NAME xtc_owner_contract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py $<TARGET_FILE:XtcOwnerContract>)
-add_test(NAME xtc_owner_rust COMMAND cargo test --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml --offline --locked)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
+xp_rust_test(xtc_owner_rust ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
+  DOCS ARGS --offline --locked)
 add_test(NAME xtc_owner_oracle_negative COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle_negative.py $<TARGET_FILE:XtcOwnerContract>)
 add_executable(XtcOwnerAbi Abi.c)
 target_include_directories(XtcOwnerAbi PRIVATE ${REPO_ROOT}/rust/crates/xp-ffi/include)
@@ -21,7 +23,11 @@ add_test(NAME xtc_owner_oracle_integrity COMMAND ${Python3_EXECUTABLE} ${CMAKE_C
 add_executable(XtcOwnerSwitch Switch.cpp)
 target_include_directories(XtcOwnerSwitch PRIVATE ${REPO_ROOT}/test/book_io/stubs ${REPO_ROOT}/lib/Xtc ${REPO_ROOT}/rust/crates/xp-ffi/include)
 add_test(NAME xtc_owner_switch COMMAND XtcOwnerSwitch)
-add_test(NAME xtc_owner_boundaries COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boundary.py --out ${CMAKE_CURRENT_BINARY_DIR}/boundaries)
-
+set(xtc_tools ${CMAKE_CURRENT_BINARY_DIR}/boundary-tools)
+add_custom_target(xtc_boundary_tool ALL
+  COMMAND ${XP_FFI_CARGO} build --offline --locked --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
+    --bin xtc-boundary --target-dir ${xtc_tools} VERBATIM)
+add_test(NAME xtc_owner_boundaries COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boundary.py --out ${CMAKE_CURRENT_BINARY_DIR}/boundaries
+  --binary ${xtc_tools}/debug/xtc-boundary)
 add_test(NAME HalContract.xtc_rust_slots COMMAND ${XP_FFI_CARGO} test
   --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml --offline --locked --bin xtc-boundary)

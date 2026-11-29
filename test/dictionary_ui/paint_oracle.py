@@ -24,14 +24,15 @@ def record(root=ROOT):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
+    parser.add_argument('--binary', type=Path)
     parser.add_argument('--source', type=Path)
     parser.add_argument('--record', action='store_true')
     args = parser.parse_args()
-    command = ['cargo', 'run', '--quiet', '--manifest-path', str(ROOT / 'rust/Cargo.toml'),
+    command = [args.binary] if args.binary else ['cargo', 'run', '--quiet', '--manifest-path', str(ROOT / 'rust/Cargo.toml'),
                '-p', 'xp-ui', '--example', 'dictionary_paint']
     data = record(args.source) if args.source else subprocess.check_output(command)
     if not args.source:
-        assert data == subprocess.check_output(command + ['--', '16']), 'full/strip mismatch'
+        assert data == subprocess.check_output(command + (['16'] if args.binary else ['--', '16'])), 'full/strip mismatch'
     golden = HERE / 'paint.golden.gz'
     if args.record:
         golden.write_bytes(gzip.compress(data, mtime=0))

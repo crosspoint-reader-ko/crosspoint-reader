@@ -47,10 +47,11 @@ def record(root=ROOT, mutation=False):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
+    parser.add_argument('--binary', type=Path)
     parser.add_argument('--source', type=Path)
     parser.add_argument('--record', type=Path)
     args = parser.parse_args()
-    data = record(args.source) if args.source else subprocess.check_output([
+    data = record(args.source) if args.source else subprocess.check_output([args.binary] if args.binary else [
         'cargo', 'run', '--quiet', '--manifest-path', str(ROOT / 'rust/Cargo.toml'),
         '-p', 'xp-ui', '--example', 'dictionary_geometry'])
     if args.record:

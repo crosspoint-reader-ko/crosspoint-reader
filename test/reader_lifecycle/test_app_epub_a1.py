@@ -236,9 +236,10 @@ def main():
             for name in ('a1.cpp', 'a1_render_sdk.h', 'Activity.h', 'scene_physical_bindings.inc'):
                 (evidence / name).write_bytes((work / name).read_bytes())
             copied = work / 'source'
-            shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied / name).symlink_to(root / name, target_is_directory=True)
+            if not (positive_only() and args.archive_on):
+                shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
+                for name in ('scripts', 'lib', 'src'):
+                    (copied / name).symlink_to(root / name, target_is_directory=True)
             target = work / 'target'
             def build(mode, name, content):
                 (copied / 'rust' / PRODUCTION).write_text(content)

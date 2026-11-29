@@ -11,10 +11,9 @@ foreach(mode IN ITEMS default strips)
     set(features --features reader-strips)
     set(name ReaderRenderResourcesStrips)
   endif()
-  add_test(NAME ${name} COMMAND ${RENDER_RESOURCES_CARGO} test
-    --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
-    --target-dir ${CMAKE_CURRENT_BINARY_DIR}/${mode}
-    --locked --offline --lib ${features})
+  include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
+xp_rust_test(${name} ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
+  CARGO ${RENDER_RESOURCES_CARGO} ARGS --locked --offline --lib ${features})
 endforeach()
 
 if(TARGET ReaderPageTransfer)

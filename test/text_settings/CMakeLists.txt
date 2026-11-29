@@ -6,3 +6,6 @@ target_link_libraries(text_settings_abi PRIVATE xp_ffi_host)
 add_test(NAME text_settings_abi COMMAND text_settings_abi)
 
 add_test(NAME text_settings_routing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_routing.py)
+
+set_property(TEST text_settings_widgets text_settings_routing APPEND PROPERTY ENVIRONMENT
+  "XP_TEST_RUST_ARCHIVE=${XP_READER_ARCHIVE_app}")

@@ -3,7 +3,7 @@ function(add_reader_test name)
   add_test(NAME ${name} ${ARGN})
   set_tests_properties(${name} PROPERTIES ENVIRONMENT "XP_READER_TEST_PART=positive")
   add_test(NAME ${name}_mutations ${ARGN})
-  set_tests_properties(${name}_mutations PROPERTIES LABELS mutation)
+  set_tests_properties(${name}_mutations PROPERTIES LABELS mutation ENVIRONMENT "XP_READER_TEST_PART=all")
 endfunction()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -248,19 +248,19 @@ add_reader_test(reader_settings_parent_catalog_off
 
 add_reader_test(reader_child_parent
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_child_parent.py)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_child_parent.py --archive-on ${XP_READER_ARCHIVE_strips})
 
 add_reader_test(reader_child_parent_release
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_child_parent.py --release-log)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_child_parent.py --archive-on ${XP_READER_ARCHIVE_strips} --release-log)
 
 add_reader_test(reader_menu_parent
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_parent.py)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_parent.py --archive-on ${XP_READER_ARCHIVE_strips})
 
 add_reader_test(reader_menu_parent_release
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_parent.py --release-log)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_parent.py --archive-on ${XP_READER_ARCHIVE_strips} --release-log)
 
 add_reader_test(reader_projection
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
@@ -307,12 +307,12 @@ add_test(NAME reader_popup_resource
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_popup_resource.py)
 
 add_reader_test(reader_menu_confirm_admission
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_confirm_admission.py
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_menu_confirm_admission.py --archive-on ${XP_READER_ARCHIVE_strips}
     --archive ${XP_FFI_HOST_ARCHIVE})
 
 add_reader_test(reader_app_epub_a1
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_app_epub_a1.py
-    --repo ${REPO_ROOT} --archive-off ${XP_FFI_HOST_ARCHIVE})
+    --repo ${REPO_ROOT} --archive-off ${XP_FFI_HOST_ARCHIVE} --archive-on ${XP_READER_ARCHIVE_strips})
 
 add_reader_test(reader_app_epub_results
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_app_results.py
@@ -427,3 +427,9 @@ add_test(NAME reader_text_reference_failure
 if(COMMAND xp_test_lanes)
   xp_test_lanes()
 endif()
+
+set_property(TEST reader_settings_parent_catalog_off reader_settings_parent_catalog_off_mutations APPEND PROPERTY ENVIRONMENT
+  "XP_TEST_CATALOG_OFF_ARCHIVE=${XP_READER_ARCHIVE_catalog_off}")
+
+set_property(TEST reader_build_popup_lifetime reader_build_popup_lifetime_mutations APPEND PROPERTY ENVIRONMENT
+  "XP_TEST_RUST_ARCHIVE=${XP_READER_ARCHIVE_app}")

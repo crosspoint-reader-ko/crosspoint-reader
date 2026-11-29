@@ -73,19 +73,20 @@ endforeach()
 add_test(NAME SdFontSystemSwitch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/system_check.py
   --parent $<TARGET_FILE:sdfont_system_parent> --candidate $<TARGET_FILE:sdfont_system_candidate>)
 
-add_test(NAME SdFontCatalogFrontDoor
-  COMMAND ${XP_FFI_CARGO} test --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-layout
-    --features sd-font-catalog --test font_owner_binding --offline --locked)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
+xp_rust_test(SdFontCatalogFrontDoor ${REPO_ROOT}/rust/Cargo.toml
+  CARGO ${XP_FFI_CARGO} WORKING_DIRECTORY ${REPO_ROOT}/rust
+  ARGS -p xp-layout --features sd-font-catalog --test font_owner_binding --offline --locked)
 set_tests_properties(SdFontCatalogFrontDoor PROPERTIES WORKING_DIRECTORY ${REPO_ROOT}/rust)
-add_test(NAME SdFontXtcOrder
-  COMMAND ${XP_FFI_CARGO} test --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-ui
-    --features sd-font-catalog --lib synchronous_font_effects_keep_entry_command_order_and_failures --offline --locked)
+xp_rust_test(SdFontXtcOrder ${REPO_ROOT}/rust/Cargo.toml
+  CARGO ${XP_FFI_CARGO} WORKING_DIRECTORY ${REPO_ROOT}/rust FILTER synchronous_font_effects_keep_entry_command_order_and_failures
+  ARGS -p xp-ui --features sd-font-catalog --lib --offline --locked)
 set_tests_properties(SdFontXtcOrder PROPERTIES WORKING_DIRECTORY ${REPO_ROOT}/rust)
 
 add_test(NAME HalContract.sd_switch_slots COMMAND sdfont_owner_switch --hal-contract)
 add_test(NAME HalContract.sd_system_slots COMMAND sdfont_system_candidate --hal-contract)
-add_test(NAME HalContract.sd_rust_slots COMMAND ${XP_FFI_CARGO} test
-  --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml --offline --locked --bin sdfont-owner)
+xp_rust_test(HalContract.sd_rust_slots ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
+  CARGO ${XP_FFI_CARGO} ARGS --offline --locked --bin sdfont-owner)
 
 add_test(NAME ReaderFontReclaim
   COMMAND ${XP_FFI_CARGO} test --manifest-path ${REPO_ROOT}/rust/Cargo.toml -p xp-layout

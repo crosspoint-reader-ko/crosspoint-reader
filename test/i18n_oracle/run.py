@@ -15,7 +15,9 @@ HERE = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--capture", action="store_true")
+    parser.add_argument("--archives", nargs=3, type=Path, metavar=("ALL", "EN_FR", "STRIPPED"))
     args = parser.parse_args()
+    archives = dict(zip(("all", "en-fr", "stripped"), args.archives or ()))
     for name, options in [("all", []), ("en-fr", ["--builtin-langs", "EN,FR"]),
                           ("stripped", ["--strip-unused"])]:
         with tempfile.TemporaryDirectory() as temporary:
@@ -29,15 +31,18 @@ def main():
                 (out / file).write_bytes((ROOT / "lib/I18n" / file).read_bytes())
             flags = []
             if "xp_i18n" in (out / "I18n.cpp").read_text():
-                os.environ["XP_I18N_BUILTIN_LANGS"] = "EN,FR" if name == "en-fr" else "all"
-                os.environ["XP_I18N_STRIP_UNUSED"] = "1" if name == "stripped" else "0"
-                target = ROOT / "build/i18n-oracle" / name
-                subprocess.run(["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-                                "--target-dir", str(target), "-p", "xp-ffi", "--features", "sd-font-catalog", "--release", "--locked"],
-                               check=True)
+                archive = archives.get(name)
+                if archive is None:
+                    os.environ["XP_I18N_BUILTIN_LANGS"] = "EN,FR" if name == "en-fr" else "all"
+                    os.environ["XP_I18N_STRIP_UNUSED"] = "1" if name == "stripped" else "0"
+                    target = ROOT / "build/i18n-oracle" / name
+                    subprocess.run(["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
+                                    "--target-dir", str(target), "-p", "xp-ffi", "--features", "sd-font-catalog", "--release", "--locked"],
+                                   check=True)
+                    archive = target / "release/libxp_ffi.a"
                 flags = ["-I", str(ROOT / "rust/crates/xp-ffi/include"),
                          str(ROOT / "test/cmake/xp_ffi_host.cpp"),
-                         str(target / "release/libxp_ffi.a")]
+                         str(archive)]
             executable = out / "dump"
             subprocess.run(["c++", "-std=c++20", "-DXP_SD_FONT_CATALOG", "-O2", "-I", str(out),
                             str(HERE / "dump.cpp"), str(out / "I18n.cpp"),

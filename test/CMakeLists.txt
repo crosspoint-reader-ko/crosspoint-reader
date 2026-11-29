@@ -68,6 +68,7 @@ target_compile_options(crosspoint_test_common INTERFACE
 enable_testing()
 include(GoogleTest)
 include(cmake/test_lanes.cmake)
+include(cmake/reader_archives.cmake)
 add_custom_target(xp_on_demand_binaries)
 
 add_subdirectory(streaming_json_parser)
@@ -181,6 +182,9 @@ add_test(NAME clipping_selection_text COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 
 add_test(NAME recursive_dictionary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_recursive_dictionary.py)
 
+set_tests_properties(selection_buttons clipping_highlight_planes PROPERTIES
+  ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_READER_ARCHIVE_app}")
+
 add_subdirectory(expat_compat)
 set_tests_properties(clipping_selection_text recursive_dictionary PROPERTIES
   ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}")
@@ -202,7 +206,8 @@ add_subdirectory(page_diagnostics)
 add_subdirectory(chapter_diagnostics)
 
 add_subdirectory(display_trace)
-add_test(NAME i18n_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/run.py)
+add_test(NAME i18n_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/run.py
+  --archives ${XP_READER_ARCHIVE_i18n_all} ${XP_READER_ARCHIVE_i18n_en_fr} ${XP_READER_ARCHIVE_i18n_stripped})
 add_subdirectory(settings_store)
 add_subdirectory(bookmark_bytes)
 add_subdirectory(clipping_bytes)

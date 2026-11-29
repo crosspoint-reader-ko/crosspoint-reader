@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def rust_archive(*, catalog=True):
     """Use the shipping host archive, or an explicit historical catalog-off variant."""
-    archive = os.environ.get('XP_TEST_RUST_ARCHIVE') if catalog else None
-    if archive is None:
+    archive = os.environ.get('XP_TEST_RUST_ARCHIVE' if catalog else 'XP_TEST_CATALOG_OFF_ARCHIVE')
+    if not archive:
         target = ROOT / ('build/rust-host' if catalog else 'build/rust-host-catalog-off')
         features = 'app-test,sd-font-catalog' if catalog else 'app-test'
         subprocess.run(['cargo', 'build', '--manifest-path', str(ROOT / 'rust/Cargo.toml'),

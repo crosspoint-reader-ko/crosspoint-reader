@@ -89,12 +89,16 @@ int main() {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build', type=Path, required=True)
+    parser.add_argument('--bin-dir', type=Path)
     args = parser.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
-    target = args.build / 'rust'
-    subprocess.run(['cargo', 'build', '--offline', '--locked', '--manifest-path', str(HERE/'rust/Cargo.toml'),
-                    '--target-dir', str(target), '--features', 'app-test', '--bin', 'bookmark-xpath', '--bin', 'bookmark-progress-logs'], check=True)
-    xpath = [sys.executable, str(ROOT/'test/koreader_xpath_resolver/oracle.py'), '--oracle', str(target/'debug/bookmark-xpath'), 'verify']
+    binaries = args.bin_dir
+    if binaries is None:
+        target = args.build / 'rust'
+        subprocess.run(['cargo', 'build', '--offline', '--locked', '--manifest-path', str(HERE/'rust/Cargo.toml'),
+                        '--target-dir', str(target), '--features', 'app-test', '--bin', 'bookmark-xpath', '--bin', 'bookmark-progress-logs'], check=True)
+        binaries = target / 'debug'
+    xpath = [sys.executable, str(ROOT/'test/koreader_xpath_resolver/oracle.py'), '--oracle', str(binaries/'bookmark-xpath'), 'verify']
     subprocess.run(xpath, check=True)
     for control in ('offset', 'progress'):
         with (args.build/f'negative-{control}.log').open('wb') as log:
@@ -110,7 +114,7 @@ def main():
                    for value in bits for flag in range(4)
                    for kind, identity in [('M', n) for n in range(1,14)] + [('S',0),('X',0),('X',1),('X',2),('E',0),('A',0)])
     reference = subprocess.check_output([str(native_logs(args.build))], input=wire.encode())
-    candidate = target/'debug/bookmark-progress-logs'
+    candidate = binaries/'bookmark-progress-logs'
     actual = subprocess.check_output([str(candidate)], input=wire.encode())
     (args.build/'native-logs.txt').write_bytes(reference)
     (args.build/'rust-logs.txt').write_bytes(actual)
