@@ -49,9 +49,9 @@ pub unsafe extern "C" fn xp_book_txt_image_kind(path: Span) -> u32 {
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_txt_cache_tag(path: Span) -> *const c_char {
     if policy::extension(path.bytes(), b".md") {
-        c"<!-- MD_CACHE_VERSION: 1 -->".as_ptr()
+        c"<!-- MD_CACHE_VERSION: 2 -->".as_ptr()
     } else {
-        c"<!-- TXT_CACHE_VERSION: 1 -->".as_ptr()
+        c"<!-- TXT_CACHE_VERSION: 2 -->".as_ptr()
     }
 }
 #[no_mangle]

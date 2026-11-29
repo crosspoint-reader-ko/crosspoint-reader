@@ -45,7 +45,7 @@ def main():
             seed = pair(case, name, {}, f'cold-{skip}', skip=skip)
             pair(case, name, seed, f'warm-missing-html-{skip}', skip=skip)
             if data is not None:
-                tag = b'<!-- MD_CACHE_VERSION: 1 -->' if name.lower().endswith('.md') else b'<!-- TXT_CACHE_VERSION: 1 -->'
+                tag = b'<!-- MD_CACHE_VERSION: 2 -->' if name.lower().endswith('.md') else b'<!-- TXT_CACHE_VERSION: 2 -->'
                 valid = {**seed, 'html/0.html': (tag + b'\n<html></html>').hex()}
                 pair(case, name, valid, f'warm-tag-{skip}', skip=skip)
     case = output / 'protected'

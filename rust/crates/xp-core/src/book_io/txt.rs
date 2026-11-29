@@ -5,6 +5,82 @@ pub const BUFFER_SIZE: usize = 8192;
 pub type Read = unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32;
 pub type Write = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize;
 
+/// Nominal source bytes per TXT/MD chapter. A whole-file chapter makes the first
+/// open convert and lay out the entire file; one chapter bounds that work.
+pub const CHUNK_SIZE: usize = 32 * 1024;
+
+/// Spine items for a source of `size` bytes. The last chunk takes the tail, so
+/// every chunk is at least `CHUNK_SIZE - BUFFER_SIZE` bytes and never empty.
+pub fn chunk_count(size: usize) -> usize {
+    (size / CHUNK_SIZE).clamp(1, u16::MAX as usize)
+}
+
+/// Nominal size of chunk `index` for cumulative book sizes and progress.
+pub fn chunk_size(size: usize, index: usize, count: usize) -> usize {
+    if index + 1 < count {
+        CHUNK_SIZE
+    } else {
+        size.saturating_sub(CHUNK_SIZE.saturating_mul(count.saturating_sub(1)))
+    }
+}
+
+/// Cut offset inside `window`, which starts at a nominal chunk boundary: just
+/// after the first line feed, else the first UTF-8 character start.
+pub fn cut(window: &[u8]) -> usize {
+    if let Some(at) = window.iter().position(|&byte| byte == b'\n') {
+        return at + 1;
+    }
+    window
+        .iter()
+        .position(|&byte| byte & 0xc0 != 0x80)
+        .unwrap_or(0)
+}
+
+/// Source byte range of chunk `index` in a source of `size` bytes. `read(offset,
+/// buffer)` fills `buffer` from `offset` and returns the byte count. `buffer`
+/// (at most `BUFFER_SIZE` is used) bounds the cut search, keeping the ranges
+/// contiguous, ordered and non-empty.
+pub fn chunk_range(
+    size: usize,
+    index: usize,
+    buffer: &mut [u8],
+    mut read: impl FnMut(usize, &mut [u8]) -> Option<usize>,
+) -> Option<(usize, usize)> {
+    let count = chunk_count(size);
+    if index >= count {
+        return None;
+    }
+    let window = buffer.len().min(BUFFER_SIZE);
+    let mut boundary = |chunk: usize| -> Option<usize> {
+        if chunk == 0 {
+            return Some(0);
+        }
+        if chunk >= count {
+            return Some(size);
+        }
+        let at = chunk * CHUNK_SIZE;
+        let length = read(at, &mut buffer[..window])?.min(window);
+        Some(at + cut(&buffer[..length]))
+    };
+    Some((boundary(index)?, boundary(index + 1)?))
+}
+
+/// Chunk index named by a TXT spine href: `content.html` is 0, `content<n>.html` is n.
+pub fn chunk_index(href: &[u8]) -> Option<usize> {
+    let digits = href.strip_prefix(b"content")?.strip_suffix(b".html")?;
+    if digits.is_empty() {
+        return Some(0);
+    }
+    if digits.len() > 5 || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(
+        digits
+            .iter()
+            .fold(0, |n, &digit| n * 10 + usize::from(digit - b'0')),
+    )
+}
+
 pub fn escaped_size(text: &[u8]) -> usize {
     text.iter().fold(0usize, |size, byte| {
         size.wrapping_add(match byte {
@@ -386,4 +462,122 @@ pub unsafe fn convert(io: &FileServices, kind: u32, height: i32) -> bool {
         control(io.context, Remove as u32, 0, 0);
     }
     success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    extern crate alloc;
+    use alloc::vec::Vec;
+
+    fn ranges(source: &[u8]) -> Vec<(usize, usize)> {
+        let mut buffer = [0u8; BUFFER_SIZE];
+        (0..chunk_count(source.len()))
+            .map(|index| {
+                chunk_range(source.len(), index, &mut buffer, |offset, window| {
+                    let bytes = &source[offset.min(source.len())..];
+                    let count = bytes.len().min(window.len());
+                    window[..count].copy_from_slice(&bytes[..count]);
+                    Some(count)
+                })
+                .unwrap()
+            })
+            .collect()
+    }
+
+    fn check(source: &[u8]) -> Vec<(usize, usize)> {
+        let ranges = ranges(source);
+        assert_eq!(ranges.first().unwrap().0, 0);
+        assert_eq!(ranges.last().unwrap().1, source.len());
+        for pair in ranges.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0);
+        }
+        for &(start, end) in &ranges {
+            assert!(source.is_empty() || start < end);
+            // Never inside a UTF-8 sequence.
+            assert!(start == source.len() || source[start] & 0xc0 != 0x80);
+        }
+        let total: usize = (0..ranges.len())
+            .map(|index| chunk_size(source.len(), index, ranges.len()))
+            .sum();
+        assert_eq!(total, source.len());
+        ranges
+    }
+
+    #[test]
+    fn empty_and_small_files_are_one_chunk() {
+        assert_eq!(check(b""), [(0, 0)]);
+        assert_eq!(check(b"one line\n"), [(0, 9)]);
+        let small = [b'a'; CHUNK_SIZE * 2 - 1];
+        assert_eq!(check(&small), [(0, small.len())]);
+    }
+
+    #[test]
+    fn cuts_after_line_feed() {
+        let mut source = Vec::new();
+        while source.len() < CHUNK_SIZE * 3 {
+            source.extend_from_slice("가나다라 마바사 아자차카\n".as_bytes());
+        }
+        let ranges = check(&source);
+        assert_eq!(ranges.len(), 3);
+        for &(start, _) in &ranges[1..] {
+            assert_eq!(source[start - 1], b'\n');
+            assert!(start >= CHUNK_SIZE && start - (start / CHUNK_SIZE) * CHUNK_SIZE < BUFFER_SIZE);
+        }
+    }
+
+    #[test]
+    fn keeps_crlf_together() {
+        let mut source = Vec::new();
+        while source.len() < CHUNK_SIZE * 2 {
+            source.extend_from_slice(b"line of text\r\n");
+        }
+        for &(start, _) in &check(&source)[1..] {
+            assert_eq!(&source[start - 2..start], b"\r\n");
+        }
+    }
+
+    #[test]
+    fn without_newlines_cuts_at_utf8_boundary() {
+        // Three-byte Hangul so nominal boundaries land inside sequences.
+        let source = "한".repeat(CHUNK_SIZE).into_bytes();
+        let ranges = check(&source);
+        assert_eq!(ranges.len(), 3);
+        for &(start, _) in &ranges[1..] {
+            assert_eq!(start % 3, 0);
+        }
+    }
+
+    #[test]
+    fn long_line_falls_back_to_utf8_boundary() {
+        // A line feed beyond the search window is not used.
+        let mut source = "é".repeat(CHUNK_SIZE / 2 + BUFFER_SIZE).into_bytes();
+        source.push(b'\n');
+        source.extend_from_slice(&[b'x'; CHUNK_SIZE]);
+        let ranges = check(&source);
+        assert_eq!(ranges[1].0, CHUNK_SIZE);
+    }
+
+    #[test]
+    fn rejects_out_of_range_and_read_errors() {
+        let source = [b'a'; CHUNK_SIZE * 2];
+        let mut buffer = [0u8; 16];
+        assert!(chunk_range(source.len(), 2, &mut buffer, |_, _| Some(0)).is_none());
+        assert!(chunk_range(source.len(), 1, &mut buffer, |_, _| None).is_none());
+        // A single chunk needs no reads.
+        assert_eq!(
+            chunk_range(CHUNK_SIZE, 0, &mut buffer, |_, _| None),
+            Some((0, CHUNK_SIZE))
+        );
+    }
+
+    #[test]
+    fn chunk_index_parses_spine_hrefs() {
+        assert_eq!(chunk_index(b"content.html"), Some(0));
+        assert_eq!(chunk_index(b"content7.html"), Some(7));
+        assert_eq!(chunk_index(b"content65535.html"), Some(65535));
+        assert_eq!(chunk_index(b"content-1.html"), None);
+        assert_eq!(chunk_index(b"other.html"), None);
+        assert_eq!(chunk_index(b"content123456.html"), None);
+    }
 }

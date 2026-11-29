@@ -163,7 +163,7 @@ for number, (mode, content, offset) in enumerate(cases):
     if mode.startswith('text'):
         (folder / 'source.txt').write_text('new source content' if mode == 'text' else '')
         (folder / 'html').mkdir(exist_ok=True)
-        (folder / 'html/0.html').write_text('<!-- TXT_CACHE_VERSION: 1 --><html><body></body></html>')
+        (folder / 'html/0.html').write_text('<!-- TXT_CACHE_VERSION: 2 --><html><body></body></html>')
     if mode == 'seek' or mode.startswith('unit2-'):
         with zipfile.ZipFile(folder / 'source.epub', 'w') as z:
             z.writestr('chapter.xhtml', b'HELLO READERS')

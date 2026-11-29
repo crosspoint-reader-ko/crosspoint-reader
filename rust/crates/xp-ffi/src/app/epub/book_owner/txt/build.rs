@@ -64,18 +64,30 @@ pub(in super::super) fn build(
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
-                // The native void createSpineEntry logs failure and continues this transaction.
-                if writer
-                    .cache
-                    .create_spine(&writer.streams.io(), b"content.html", ctx.diagnostics)
-                    .is_err()
-                {
-                    log::message(
-                        ctx.leaves,
-                        1,
-                        b"BMC",
-                        format_args!("Could not write spine entry"),
-                    );
+                let size = File::open(ctx.leaves, ctx.path, c"TXT").map_or(0, |file| file.size());
+                for index in 0..txt::chunk_count(size as usize) {
+                    let mut digits = [0; 20];
+                    let number = if index == 0 {
+                        &[][..]
+                    } else {
+                        super::super::queries::decimal(index as u64, &mut digits)
+                    };
+                    let mut href = Text::default();
+                    // The native void createSpineEntry logs failure and continues this transaction.
+                    if href.assign_parts(&[b"content", number, b".html"]).is_err()
+                        || writer
+                            .cache
+                            .create_spine(&writer.streams.io(), href.bytes(), ctx.diagnostics)
+                            .is_err()
+                    {
+                        log::message(
+                            ctx.leaves,
+                            1,
+                            b"BMC",
+                            format_args!("Could not write spine entry"),
+                        );
+                        break;
+                    }
                 }
                 true
             }

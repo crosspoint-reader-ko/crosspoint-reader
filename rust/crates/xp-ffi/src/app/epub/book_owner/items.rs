@@ -145,6 +145,7 @@ impl Items<'_> {
             return unsafe {
                 txt::stream(
                     self.path,
+                    href,
                     self.resources,
                     self.leaves,
                     self.now,
@@ -180,7 +181,10 @@ impl Items<'_> {
 
     pub(super) fn size(&self, href: &[u8]) -> Option<u32> {
         if txt::is_text(self.path.bytes()) {
-            return Some(File::open(self.leaves, self.path, c"EBP")?.size());
+            let size = File::open(self.leaves, self.path, c"EBP")?.size() as usize;
+            let count = xp_core::book_io::txt::chunk_count(size);
+            let index = xp_core::book_io::txt::chunk_index(href).filter(|&index| index < count)?;
+            return Some(xp_core::book_io::txt::chunk_size(size, index, count) as u32);
         }
         let path = self.normalize(href)?;
         // This query reports the ZIP size even when the resource is encrypted.

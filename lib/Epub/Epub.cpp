@@ -488,7 +488,7 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
           case XP_BOOK_IS_TEXT:
             return Txt::isTxtOrMd(epub.filepath);
           case XP_BOOK_VALIDATE_TEXT:
-            return Txt::validateCache(epub.filepath, epub.cachePath, epub.bookMetadataCache->getCumulativeSize(0));
+            return Txt::validateCache(epub.filepath, epub.cachePath, epub.getBookSize());
           case XP_BOOK_BUILD_TEXT:
             return Txt::buildTxtCache(epub.filepath, epub.cachePath, epub.bookMetadataCache);
           case XP_BOOK_CSS_INSPECT:

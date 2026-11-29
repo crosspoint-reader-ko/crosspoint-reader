@@ -61,7 +61,15 @@ pub unsafe extern "C" fn xp_epub_test_book_open(
                     1
                 }
                 unsafe {
-                    txt::stream(&path, resources, leaves, now, sink, core::ptr::null_mut());
+                    txt::stream(
+                        &path,
+                        b"content.html",
+                        resources,
+                        leaves,
+                        now,
+                        sink,
+                        core::ptr::null_mut(),
+                    );
                 }
             }
         }

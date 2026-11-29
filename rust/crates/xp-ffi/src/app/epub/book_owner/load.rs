@@ -184,9 +184,16 @@ impl<'a> Context<'a> {
             }
             x if x == O::IsText as u32 => Ok(u32::from(txt::is_text(self.path.bytes()))),
             x if x == O::ValidateText as u32 => {
-                let Some(size) = self.cache.cumulative(0) else {
+                // Chunked TXT spines: the last cumulative size is the source size.
+                let spines = i32::from(self.cache.spine_count);
+                let Some(size) = self.cache.cumulative(spines - 1) else {
                     return Ok(0);
                 };
+                // A single-spine cache from older builds (or the C++ loader) must be rebuilt.
+                if spines as usize != xp_core::book_io::txt::chunk_count(size as usize) {
+                    txt::invalidate(self.cache_path, self.leaves)?;
+                    return Ok(0);
+                }
                 Ok(u32::from(txt::validate(
                     self.path,
                     self.cache_path,

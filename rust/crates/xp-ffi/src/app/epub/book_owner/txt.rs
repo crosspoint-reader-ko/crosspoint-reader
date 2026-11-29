@@ -19,14 +19,15 @@ pub(super) fn is_text(path: &[u8]) -> bool {
 
 fn tag(path: &[u8]) -> &'static [u8] {
     if residual::extension(path, b".md") {
-        b"<!-- MD_CACHE_VERSION: 1 -->"
+        b"<!-- MD_CACHE_VERSION: 2 -->"
     } else {
-        b"<!-- TXT_CACHE_VERSION: 1 -->"
+        b"<!-- TXT_CACHE_VERSION: 2 -->"
     }
 }
 
 pub(super) unsafe fn stream(
     path: &Text,
+    href: &[u8],
     resources: &'static abi::Resources,
     leaves: &'static XpEpubLeaves,
     now: unsafe extern "C" fn() -> u32,
@@ -52,7 +53,17 @@ pub(super) unsafe fn stream(
         &[b"Converting TXT/MD to HTML: ", path.bytes()],
         format_args!(" ({} bytes)", size),
     );
-    let result = unsafe { convert(path, &file, resources, leaves, sink, sink_context) };
+    let Some(index) = txt::chunk_index(href) else {
+        log::with_bytes(
+            leaves,
+            1,
+            b"TXT",
+            &[b"Unknown TXT/MD chapter: ", href],
+            format_args!(""),
+        );
+        return false;
+    };
+    let result = unsafe { convert(path, index, &file, resources, leaves, sink, sink_context) };
     let elapsed = unsafe { now() }.wrapping_sub(start);
     log::message(
         leaves,
@@ -68,6 +79,7 @@ pub(super) unsafe fn stream(
 
 unsafe fn convert(
     path: &Text,
+    index: usize,
     file: &File,
     resources: &'static abi::Resources,
     leaves: &'static XpEpubLeaves,
@@ -90,17 +102,44 @@ unsafe fn convert(
         input.as_ptr().write_bytes(0, input.len());
         output.as_ptr().write_bytes(0, output.len());
     }
+    // The input buffer finds the chunk's cut points before it streams the chunk.
+    let window = unsafe { core::slice::from_raw_parts_mut(input.as_ptr(), input.len()) };
+    let range = txt::chunk_range(file.size() as usize, index, window, |offset, buffer| {
+        if file.seek(offset as u32) {
+            file.read_result(buffer)
+        } else {
+            None
+        }
+    });
+    let Some((start, end)) = range.filter(|&(start, _)| file.seek(start as u32)) else {
+        log::message(
+            leaves,
+            1,
+            b"TXT",
+            format_args!("Could not locate TXT/MD chapter {}", index),
+        );
+        return false;
+    };
     struct Context<'a> {
         file: &'a File,
+        remaining: usize,
         sink: Sink,
         sink_context: *mut c_void,
     }
     unsafe extern "C" fn read(raw: *mut c_void, bytes: *mut u8, length: usize) -> i32 {
-        let ctx = unsafe { &*raw.cast::<Context<'_>>() };
+        let ctx = unsafe { &mut *raw.cast::<Context<'_>>() };
         let Some(handle) = ctx.file.handle else {
             return -1;
         };
-        unsafe { (ctx.file.leaves.file_read)(handle.as_ptr(), bytes, length as u32) }
+        let length = length.min(ctx.remaining);
+        if length == 0 {
+            return 0;
+        }
+        let count = unsafe { (ctx.file.leaves.file_read)(handle.as_ptr(), bytes, length as u32) };
+        if count > 0 {
+            ctx.remaining -= (count as usize).min(ctx.remaining);
+        }
+        count
     }
     unsafe extern "C" fn write(raw: *mut c_void, bytes: *const u8, length: usize) -> usize {
         let ctx = unsafe { &*raw.cast::<Context<'_>>() };
@@ -112,6 +151,7 @@ unsafe fn convert(
     }
     let mut context = Context {
         file,
+        remaining: end - start,
         sink,
         sink_context,
     };

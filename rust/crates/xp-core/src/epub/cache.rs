@@ -897,6 +897,7 @@ impl SortStorage<[u64; 3]> for SizeTargets<'_> {
 struct SizePlan {
     zip: bool,
     raw: u32,
+    count: u16,
 }
 impl SizePlan {
     fn begin(io: &Io, count: u16) -> Result<Self> {
@@ -918,6 +919,7 @@ impl SizePlan {
             return Ok(Self {
                 zip: false,
                 raw: io.size_op(SizeOp::RawSize, 0) as u32,
+                count,
             });
         }
         if io.sizes.is_some() && io.size_op(SizeOp::OpenZip, 0) == 0 {
@@ -986,11 +988,19 @@ impl SizePlan {
             io.size_op(SizeOp::Matched, matched);
             io.size_op(SizeOp::DropTargets, 0);
         }
-        Ok(Self { zip: true, raw: 0 })
+        Ok(Self {
+            zip: true,
+            raw: 0,
+            count,
+        })
     }
     fn item(&self, io: &Io, index: u16, href: &[u8]) -> u32 {
         if !self.zip {
-            return self.raw;
+            return crate::book_io::txt::chunk_size(
+                self.raw as usize,
+                usize::from(index),
+                usize::from(self.count),
+            ) as u32;
         }
         let size = io.size_op(SizeOp::Cached, u32::from(index)) as u32;
         if size != 0 {
