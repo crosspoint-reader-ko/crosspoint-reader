@@ -28,7 +28,7 @@ void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
 
-static void compareProfile(TextProfile profile) {
+static void compareProfile(TextProfile profile, bool measureResidentHeader = false) {
   HalDisplay panel;
   panel.profileWidth = profile.width;
   panel.profileHeight = profile.height;
@@ -65,6 +65,10 @@ static void compareProfile(TextProfile profile) {
                        "English 中文 עברית", true);
         const auto paint = [&] {
           header.paint(renderer);
+          if (measureResidentHeader && PreparedScreenText::replaying(renderer)) {
+            int width, height;
+            renderer.getFontMap().at(SMALL_FONT_ID).getTextDimensions("9", &width, &height);
+          }
           const auto footer = metrics == &BaseMetrics::values          ? drawBaseHints
                               : metrics == &RoundedRaffMetrics::values ? RoundedRaffThemeDrawButtonHints
                                                                        : LyraThemeDrawButtonHints;
@@ -133,6 +137,10 @@ int profileFontPixels(const char* profile, const char* backend, const char* path
 int main(int argc, char** argv) {
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);
   if (argc == 2) {
+    if (!strcmp(argv[1], "resident-header")) {
+      visitTextProfiles([](TextProfile profile) { compareProfile(profile, true); });
+      return 0;
+    }
     if (!strcmp(argv[1], "bidi-fault")) {
       HalDisplay panel;
       GfxRenderer renderer(panel);
@@ -165,5 +173,5 @@ int main(int argc, char** argv) {
     std::printf("%p\n", p);
     return 0;
   }
-  visitTextProfiles(compareProfile);
+  visitTextProfiles([](TextProfile profile) { compareProfile(profile); });
 }

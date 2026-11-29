@@ -14,10 +14,10 @@ source = compare + '#include "ScreenHeap.h"\n#endif\n' + source
 # Observe the public metrics at entry so even a cache hit or an empty label counts.
 import re
 for name in ('getTextWidth', 'getTextHeight', 'getLineHeight', 'getFontAscenderSize', 'getTextAdvanceX',
-             'getCodepointMetrics', 'getSpaceWidth', 'getSpaceAdvance', 'getKerning', 'glyphBaseline', 'resolveTextFontId'):
+             'wrappedText', 'truncatedText', 'getCodepointMetrics', 'getSpaceWidth', 'getSpaceAdvance', 'getKerning', 'glyphBaseline', 'resolveTextFontId'):
     pattern = rf'(\bGfxRenderer::{name}\([^{{;]+?\) const \{{)'
     source, occurrences = re.subn(pattern, lambda m: m[0] + '\n' + compare +
-                                  f'  screenHeap::measured("{name}");\n#endif', source)
+                                  f'  screenHeap::measured("{name}");\n#endif\n', source)
     assert occurrences == (2 if name == 'getLineHeight' else 1), name
 source = source.replace('  xp_native_draw_pixels(\n', '  xp_native_draw_pixels_traced(\n')
 anchor = '\n      &paint, &xp_font_glyph_miss);'
@@ -41,6 +41,15 @@ if header.count(anchor) != 1:
     raise SystemExit('Resolver declaration changed: review instrument.py')
 header = header.replace(anchor, ' public:\n' + anchor + '\n private:')
 (out / 'GfxRenderer.h').write_text(header)
+
+# These public face queries also work directly through getFontMap().at(id).
+source = (root / 'lib/EpdFont/EpdFont.cpp').read_text()
+for name in ('getGlyphMetrics', 'getKerning'):
+    pattern = rf'(\bEpdFont::{name}\([^{{;]+?\) const \{{)'
+    source, occurrences = re.subn(pattern, lambda m: m[0] + '\n' + compare +
+                                  f'  screenHeap::measured("{name}");\n#endif\n', source)
+    assert occurrences == 1, name
+(out / 'EpdFont.cpp').write_text(compare + '#include "ScreenHeap.h"\n#endif\n' + source)
 
 source = (root / "lib/GfxRenderer/RustUiRenderer.cpp").read_text()
 anchor = "  return xp_ui_render(&scene, &target, &paint, resources) != 0;"

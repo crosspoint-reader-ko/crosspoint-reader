@@ -11,13 +11,13 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(FONT_SDK ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont)
 file(GLOB FT_SOURCES ${FONT_SDK}/src/freetype/*.c)
 set(INSTRUMENTED ${CMAKE_CURRENT_BINARY_DIR}/instrumented)
-add_custom_command(OUTPUT ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
+add_custom_command(OUTPUT ${INSTRUMENTED}/EpdFont.cpp ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/instrument.py ${REPO_ROOT} ${INSTRUMENTED}
-  DEPENDS instrument.py ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
+  DEPENDS instrument.py ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
   VERBATIM)
 add_executable(TextGolden TextGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
 
-  ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/EpdFont/EpdFontFamily.cpp
+  ${INSTRUMENTED}/EpdFont.cpp ${REPO_ROOT}/lib/EpdFont/EpdFontFamily.cpp
   ${REPO_ROOT}/test/sdfont_legacy/SdCardFont.cpp ${REPO_ROOT}/test/font_cache/legacy/FontDecompressor.cpp
   ${REPO_ROOT}/test/vector_font/legacy/TtfEpdFont.cpp
   ${REPO_ROOT}/lib/MiniBidi/RustBidi.cpp
@@ -124,6 +124,8 @@ foreach(profile xteink_x3 xteink_x3_uc8279 xteink_x4 ${PSRAM_TEXT_PROFILES})
     $<TARGET_FILE:ThemeTextPixels> ${profile} sd ${CMAKE_CURRENT_SOURCE_DIR}/fonts/NotoSansHebrew_14.cpfont.gz)
 endforeach()
 add_test(NAME PreparedColdBidiFailure COMMAND ThemeTextPixels bidi-fault)
+add_test(NAME ScreenBandMetricEntries COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/metric_entries.py
+  ${REPO_ROOT} ${INSTRUMENTED})
 add_test(NAME ScreenBandHeapGuard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/heap_guard.py
   $<TARGET_FILE:ThemeTextPixels>)
 

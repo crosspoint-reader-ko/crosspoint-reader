@@ -66,6 +66,8 @@ pub unsafe extern "C" fn xp_textm_advance(
     tracking: i8,
     layout: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     let Some(face) = face.as_ref() else {
         return 0;
     };
@@ -91,6 +93,8 @@ pub unsafe extern "C" fn xp_textm_width(
     len: u32,
     style: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref().map_or(0, |f| {
         textm::text_width(&mut CallbackFace(f), stream(p, len), style)
     })
@@ -99,6 +103,8 @@ pub unsafe extern "C" fn xp_textm_width(
 /// See xp_textm_advance.
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_space_width(face: *const Face, style: u8) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref()
         .map_or(0, |f| textm::space_width(&mut CallbackFace(f), style))
 }
@@ -111,6 +117,8 @@ pub unsafe extern "C" fn xp_textm_space_advance(
     right: u32,
     style: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref().map_or(0, |f| {
         textm::space_advance(&mut CallbackFace(f), left, right, style)
     })
@@ -125,6 +133,8 @@ pub unsafe extern "C" fn xp_textm_kerning(
     style: u8,
     tracking: i8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref().map_or(0, |f| {
         textm::kerning(&mut CallbackFace(f), left, right, style, tracking)
     })
@@ -139,6 +149,8 @@ pub unsafe extern "C" fn xp_textm_codepoint(
     advance: *mut i32,
     top: *mut i32,
 ) -> u8 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     let Some(face) = face.as_ref() else {
         return 0;
     };
@@ -153,6 +165,8 @@ pub unsafe extern "C" fn xp_textm_codepoint(
 /// See xp_textm_advance.
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_ascender(face: *const Face) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref()
         .map_or(0, |f| textm::font_ascender(&CallbackFace(f)))
 }
@@ -160,6 +174,8 @@ pub unsafe extern "C" fn xp_textm_ascender(face: *const Face) -> i32 {
 /// See xp_textm_advance. Compression must be finite with an i32-representable result.
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_line_height(face: *const Face, compression: f32) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     face.as_ref().map_or(0, |f| {
         textm::compressed_line_height(&CallbackFace(f), compression)
     })
@@ -194,6 +210,8 @@ pub unsafe extern "C" fn xp_textm_resolve_font(
     len: u32,
     style: u8,
 ) -> i32 {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     registry
         .as_ref()
         .map_or(id, |r| textm::resolve_font_id(r, id, stream(p, len), style))
@@ -203,6 +221,11 @@ use xp_core::textm::native::{Engine, Provider};
 
 #[cfg(feature = "app-test")]
 static MEASUREMENTS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(feature = "app-test")]
+fn count_measurement() {
+    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
 
 #[cfg(feature = "app-test")]
 #[no_mangle]
@@ -231,7 +254,7 @@ pub unsafe extern "C" fn xp_native_advance(
     layout: u8,
 ) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     Engine::new(*p).advance(
         id,
         bytes(data, len),
@@ -257,7 +280,7 @@ pub unsafe extern "C" fn xp_native_width(
     direction: i32,
 ) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     Engine::new(*p).width(id, bytes(data, len), style, direction)
 }
 /// # Safety
@@ -271,7 +294,7 @@ pub unsafe extern "C" fn xp_native_resolve(
     style: u8,
 ) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     Engine::new(*p).resolve(id, bytes(data, len), style)
 }
 /// # Safety
@@ -279,7 +302,7 @@ pub unsafe extern "C" fn xp_native_resolve(
 #[no_mangle]
 pub unsafe extern "C" fn xp_native_space(p: *const Provider, id: i32, style: u8) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     let e = Engine::new(*p);
     if !e.exists(id) {
         (*p).report(
@@ -301,7 +324,7 @@ pub unsafe extern "C" fn xp_native_gap(
     style: u8,
 ) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     let e = Engine::new(*p);
     e.gap(id, left, right, style)
 }
@@ -317,7 +340,7 @@ pub unsafe extern "C" fn xp_native_kern(
     tracking: i8,
 ) -> i32 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     let e = Engine::new(*p);
     if e.exists(id) {
         textm::kerning(&mut e.face(id), left, right, style, tracking)
@@ -337,7 +360,7 @@ pub unsafe extern "C" fn xp_native_codepoint(
     top: *mut i32,
 ) -> u8 {
     #[cfg(feature = "app-test")]
-    MEASUREMENTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_measurement();
     let e = Engine::new(*p);
     if let Some((a, t)) = textm::codepoint_metrics(&mut e.face(id), cp, style) {
         *advance = a;
@@ -460,6 +483,8 @@ pub unsafe extern "C" fn xp_textm_dimensions_utf8(
     width: *mut i32,
     height: *mut i32,
 ) {
+    #[cfg(feature = "app-test")]
+    count_measurement();
     let (w, h) = textm::dimensions_stream(
         &mut CallbackFace(&*face),
         textm::native::Codepoints(bytes(data, len)),

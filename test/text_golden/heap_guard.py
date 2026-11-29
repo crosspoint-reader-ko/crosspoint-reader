@@ -11,6 +11,7 @@ for family, diagnostic in (
     ("new", b"C++ allocation"),
     ("nothrow-array", b"C++ allocation"),
     ("rust", b"Rust heap request"),
+    ("resident-header", b"Rust text measurement"),
     ("native-width", b"Rust text measurement"),
     ("width", b"getTextWidth measurement"),
     ("height", b"getLineHeight measurement"),
