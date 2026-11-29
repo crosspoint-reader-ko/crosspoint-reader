@@ -29,6 +29,20 @@ class Gates(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_reuse_rejects_different_stock_image(self):
+        from layout import BASE
+        from reuse_base import stage
+        previous = self.root / 'previous'
+        gates = self.root / 'gates'
+        original = {'recorded_image': '/original', 'files': {'firmware.elf': 'stock'}}
+        for root, pin in ((previous, original), (gates, {**original, 'files': {'firmware.elf': 'different'}})):
+            destination = root / 'pins/c3/base.json'
+            destination.parent.mkdir(parents=True)
+            destination.write_text(json.dumps(pin))
+        (previous / 'verified.json').write_text(json.dumps({'base': BASE, 'images': {'c3/base': original}}))
+        with self.assertRaisesRegex(ValueError, 'different stock build'):
+            stage(previous, gates, self.root / 'pins')
+
     def test_section_bands_reject_an_in_band_request(self):
         from section_bands import measure
         from unittest.mock import patch

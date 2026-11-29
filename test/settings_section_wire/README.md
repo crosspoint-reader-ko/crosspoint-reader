@@ -1,5 +1,13 @@
 # FBF-5 Settings archive checks
 
+The reference firmware remains the authenticated `5abe77cf4` build. The
+`4717cc1cc` integration update changes tests and hosted CI only. For a fresh
+capture of every role, leave `FBF5_REUSE_BASE` unset. To reuse verified stock
+observations, set it to the earlier `measurements/` directory. The capture
+script checks each retained stock image against the current build exports
+and preserves its original emulator path. Archive admission checks the raw
+stock traces again alongside the newly captured candidate.
+
 Use Python 3.11 or newer. Set REPO to the firmware checkout, TIP to the full clean candidate Git SHA, CLI to the emulator CLI and STAGE to a new measurement directory. The tools use the checkout's panel_reference wire, heap, successful-script and flash checks and its simple_screen_wire band-index check. The paths in the commands below can be absolute or relative.
 
 ## Build pins

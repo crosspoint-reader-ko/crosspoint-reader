@@ -16,6 +16,7 @@ cli="$FBF_EVIDENCE/harness/tools/eink-qemu-0.9.1-133cc530"
 archive="$bundle/archive"
 gates="$FBF5_OUT/gates"
 pins="$FBF5_OUT/build-pins"
+reuse_base=${FBF5_REUSE_BASE:-}
 python3 - "$bundle" "$tip" <<'PY'
 import json, sys
 from pathlib import Path
@@ -51,12 +52,17 @@ with dest.open('x') as stream:
 PY
   done
 done
-for trial in 1 2 3; do
-  FBF5_CLOCK_REPEAT="$trial" python3 "$bundle/tools/capture.py" base clock
-done
+if test -n "$reuse_base"; then
+  python3 "$repo/test/settings_section_wire/reuse_base.py" "$reuse_base" "$gates" "$pins"
+else
+  for trial in 1 2 3; do
+    FBF5_CLOCK_REPEAT="$trial" python3 "$bundle/tools/capture.py" base clock
+  done
+fi
 # Record load for every capture. Run one emulator at a time.
 for case_name in $(PYTHONPATH="$archive" python3 -c 'from layout import CASES; print("x4pro-settled", *(c for c in CASES if c != "x4pro-settled"))'); do
   for role in base release; do
+    if test "$role" = base && test -n "$reuse_base"; then continue; fi
     printf '%s %s ' "$case_name" "$role"
     uptime
     python3 "$bundle/tools/capture.py" "$role" "$case_name"
@@ -67,6 +73,7 @@ for case_name in $(PYTHONPATH="$archive" python3 -c 'from layout import CASES; p
 done
 python3 "$bundle/tools/capture.py" compare c3 --jobs 1
 for role in base release; do
+  if test "$role" = base && test -n "$reuse_base"; then continue; fi
   for case_name in all-six footnotes clock x4pro-sections x4pro-settled picco-sections; do
     python3 "$bundle/tools/symbolize.py" "$case_name" "$role"
   done

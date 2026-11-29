@@ -22,7 +22,7 @@ if __name__=='__main__':
             copytree(src/name,built/name)
         tools={'admit_run.py','stage_run.py','verify_archive.py','verify_committed.py','verify_runs.py','verify_profiles.py',
                'freeze_workloads.py','frozen-workloads.json','layout.py','pin_image.py','package.py','paced-burst.txt',
-               'test_archive.py','README.md','frozen-profiles.json','clock_window.py','s3_window.py','settled_panel.py','section_bands.py','build_s3.py','collect_profile_pins.py'}
+               'test_archive.py','README.md','frozen-profiles.json','clock_window.py','s3_window.py','settled_panel.py','section_bands.py','build_s3.py','collect_profile_pins.py','reuse_base.py'}
         copytree(HERE,built/'tools',ignore=lambda d,n: set(n)-tools)
         require({p.name for p in (built/'tools').iterdir()} == tools,'missing portable verifier component')
         a.root=built

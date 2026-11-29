@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "build/test"
-BASE = "5abe77cf4588209f01376a3931a2913fc245e494"
+BASE = "4717cc1ccd182059364c41d5e5746ebe0d63745d"
 OBJECT = "text_golden/CMakeFiles/ClockRolloverPixels.dir/ClockRolloverPixels.cpp.o"
 DRIVER = r"""
 #include <FontCacheManager.h>
@@ -40,7 +40,8 @@ def validate_base(process):
 
 
 def main():
-    subprocess.run(["cmake", "--build", HOST, "--target", "ClockRolloverPixels", "-j", "8"], check=True)
+    if not (HOST / OBJECT).is_file():
+        subprocess.run(["cmake", "--build", HOST, "--target", "ClockRolloverPixels", "-j4"], check=True)
     commands = subprocess.check_output(["ninja", "-t", "commands", "ClockRolloverPixels"], cwd=HOST, text=True)
     rows = [shlex.split(line) for line in commands.splitlines()]
     compile_row, = (row for row in rows if "-c" in row and "-MD" in row and OBJECT in row)

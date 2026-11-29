@@ -50,3 +50,5 @@ add_test(NAME ui_settings_archive COMMAND ${Python3_EXECUTABLE}
 add_test(NAME ui_settings_generation_pair COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/check_settings_generation.py ${CMAKE_BINARY_DIR})
 set_tests_properties(ui_settings_generation_pair PROPERTIES TIMEOUT 180)
+
+xp_test_lanes(MUTATION ui_settings_archive HISTORICAL ui_settings_generation_pair)
