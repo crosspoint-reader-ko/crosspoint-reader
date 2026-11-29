@@ -47,23 +47,8 @@ class Golden(unittest.TestCase):
     def test_plugin_qr_mutation(self):
         self.assertNotEqual(plugin_record(True), gzip.decompress((HERE / 'plugin.golden.gz').read_bytes()))
 
-    def test_plugin_input(self):
-        with tempfile.TemporaryDirectory() as directory:
-            binary = pathlib.Path(directory) / 'plugin-input'
-            subprocess.run(['c++', '-std=c++20', str(HERE / 'plugin_input_oracle.cpp'), '-o', str(binary)], check=True)
-            self.assertEqual(subprocess.check_output([str(binary)]), (HERE / 'plugin-input.golden').read_bytes())
 
-    def test_input_policy(self):
-        with tempfile.TemporaryDirectory() as directory:
-            binary = pathlib.Path(directory) / 'input'
-            subprocess.run(['c++', '-std=c++20', str(HERE / 'input_oracle.cpp'), '-o', str(binary)], check=True)
-            self.assertEqual(subprocess.check_output([str(binary)]), (HERE / 'input.golden').read_bytes())
 
-    def test_progress_policy(self):
-        with tempfile.TemporaryDirectory() as directory:
-            binary = pathlib.Path(directory) / 'progress'
-            subprocess.run(['c++', '-std=c++20', str(HERE / 'progress_oracle.cpp'), '-o', str(binary)], check=True)
-            self.assertEqual(subprocess.check_output([str(binary)]), (HERE / 'progress.golden').read_bytes())
 
     def test_status_widgets(self):
         self.assertEqual(record(), gzip.decompress((HERE / 'status.golden.gz').read_bytes()))

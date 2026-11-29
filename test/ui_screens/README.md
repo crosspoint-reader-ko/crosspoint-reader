@@ -398,7 +398,7 @@ These two fault images validate display routes, not recovery behavior.
 ## Explicit schema-1 migration
 
 Schema-1 evidence is rejected by capture comparison and assembly. Migrate each
-accepted recording into a new directory before using it:
+accepted recording from a checkout of commit `103558e10`, which contains the matching migration tool and fixtures. Use a new output directory:
 
 ```sh
 python3 test/ui_screens/migrate.py OLD_COMPLETE --out NEW_GENERATION

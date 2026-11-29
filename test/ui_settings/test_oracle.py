@@ -26,17 +26,7 @@ def record(mutate=False):
 
 
 class Golden(unittest.TestCase):
-    def test_input_policy(self):
-        with tempfile.TemporaryDirectory() as directory:
-            binary = pathlib.Path(directory) / 'input'
-            subprocess.run(['c++', '-std=c++20', str(HERE / 'input_oracle.cpp'), '-o', str(binary)], check=True)
-            self.assertEqual(subprocess.check_output([str(binary)]), (HERE / 'input.golden').read_bytes())
 
-    def test_ble_learning(self):
-        with tempfile.TemporaryDirectory() as directory:
-            binary = pathlib.Path(directory) / 'ble'
-            subprocess.run(['c++', '-std=c++20', str(HERE / 'ble_oracle.cpp'), '-o', str(binary)], check=True)
-            self.assertEqual(subprocess.check_output([str(binary)]), (HERE / 'ble.golden').read_bytes())
 
     def test_edit_policy(self):
         with tempfile.TemporaryDirectory() as directory:

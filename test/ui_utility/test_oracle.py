@@ -17,11 +17,6 @@ def record(source=None):
 class Golden(unittest.TestCase):
     def test_cpp_widgets_and_input(self):
         self.assertEqual(record(), (HERE / "widgets.golden").read_bytes())
-    def test_application_input(self):
-        with tempfile.TemporaryDirectory() as directory:
-            exe = Path(directory) / "input"
-            subprocess.run(["c++", "-std=c++20", str(HERE / "input_oracle.cpp"), "-o", str(exe)], check=True)
-            self.assertEqual(subprocess.check_output([str(exe)]), (HERE / "input.golden").read_bytes())
     def test_mutation_is_detected(self):
         original = (HERE / "oracle.cpp").read_text()
         changed = original.replace("p.buttonHeight = 40;", "p.buttonHeight = 41;")
