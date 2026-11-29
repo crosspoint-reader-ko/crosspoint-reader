@@ -39,12 +39,15 @@ class Gates(unittest.TestCase):
                 for offset, kind in enumerate(('band_call', 'band_begin', 'cmp_call', 'cmp_result')):
                     marks.append(f'{start + offset} {kind} 0 0 0 0')
             marks.append(f'{frame * 200 + 129} display 0 0 0')
-        (self.root / 'prepared-spans.txt').write_text('\n'.join(marks))
+        (self.root / 'prepared-spans.txt').write_text('\n'.join([*marks, 'END']))
         console = [dict(t=i, line='from clearScreen to displayBuffer') for i in range(12)]
         with patch('run.activity_at', return_value='Settings'):
             self.assertEqual(measure(self.root, console, [])['bands'], 384)
             with self.assertRaisesRegex(ValueError, 'allocation during band replay'):
                 measure(self.root, console, [(1, 1, 4096, 32, 0, 5, ())])
+            (self.root / 'prepared-spans.txt').write_text('\n'.join(marks))
+            with self.assertRaisesRegex(ValueError, 'completion'):
+                measure(self.root, console, [])
 
     def test_settled_duplicate_refresh_pixels(self):
         import settled_panel

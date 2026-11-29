@@ -32,7 +32,9 @@ def measure(folder, console, heap):
     marks = []
     examined = []
     display = 0
-    for line in (folder / 'prepared-spans.txt').read_text().splitlines():
+    lines = (folder / 'prepared-spans.txt').read_text().splitlines()
+    require(lines and lines[-1] == 'END' and lines.count('END') == 1, 'missing band-observer completion')
+    for line in lines[:-1]:
         stamp, kind, *fields = line.split()
         if kind in ('band_call', 'band_begin', 'cmp_call', 'cmp_result'):
             if kind == 'cmp_result':
