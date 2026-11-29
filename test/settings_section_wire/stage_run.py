@@ -14,12 +14,16 @@ def stage(root, case, role, source):
     target = parent/role
     require(not target.exists(), f'{target}: capture already staged')
     required = ['heap.bin','heap.bin.done','emu/console.jsonl','emu/run.jsonl','emu/script.txt']
-    if case in ('clock','x4pro-sections','picco-sections'):
+    if case == 'clock' or case in S3:
         required.append('heap.bin.frames')
+    if case == 'all-six' and role == 'compare':
+        required.append('prepared-spans.txt')
+    if case == 'x4pro-settled':
+        required.append('panel-frames.bin')
     if case in S3:
         required.append('emu/frames.json')
     else:
-        required.append('wire.txt')
+        required.extend(('wire.txt','wire-receipt.json'))
     if case in ('timed','timed-repeat'):
         required.append('burst.json')
     if case in ('x4','uc8279d') and role != 'compare':

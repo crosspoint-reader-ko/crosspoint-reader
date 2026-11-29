@@ -10,7 +10,7 @@ For each clean image, retain firmware.bin, firmware.elf, bootloader.bin, partiti
 python3 pin_image.py "$REPO" c3 release "$TIP" "$BUILD" "$STAGE/pins/c3/release.json" --cli "$CLI"
 ```
 
-The C3 roles are base, release and compare. X4 Pro and Picco use board names x4pro and picco and roles base and release. The base source for all three is 3c2d128be1bcaa2b24922638e5b8c2b95f50e6df. The C3 unit-base ELF and the two source-tagged S3 unit-base ELFs have frozen digests. The ESP application descriptor ties the SHA-256 of the ELF to the actual boot application. Each independent pin includes the five member hashes, build source, ELF directory, and per-machine composed flash hashes. C3 pins cover X3 and X4. The UC8279d workload runs the same C3 image on X3 with the controller override. The verifier checks both the emulator ELF and the heap observer ELF in each raw start record.
+The C3 roles are base, release and compare. X4 Pro and Picco use board names x4pro and picco and roles base and release. The base source for all three is 5abe77cf4588209f01376a3931a2913fc245e494. The C3 unit-base ELF and the two source-tagged S3 unit-base ELFs have frozen digests. The ESP application descriptor ties the SHA-256 of the ELF to the actual boot application. Each independent pin includes the five member hashes, build source, ELF directory, and per-machine composed flash hashes. C3 pins cover X3 and X4. The UC8279d workload runs the same C3 image on X3 with the controller override. The verifier checks both the emulator ELF and the heap observer ELF in each raw start record.
 
 ## Measurements
 
@@ -60,3 +60,7 @@ cmp frozen-workloads.json "$NEW_REFERENCE"
 ```
 
 To regenerate all 56 workload captures, three stock Clock controls and the nine profile pairs from an empty output directory, set `FBF5_BUNDLE` to the delivered round directory, `FBF_EVIDENCE` to the round containing the harness, and `FBF5_OUT` to an unused path. Run `bash test/settings_section_wire/reproduce.sh` from the pinned firmware checkout. The firmware images are inputs. The command rebuilds the profile binaries, records their identities before the draws, rechecks the firmware against the original build pins, and runs both package generation and verification.
+
+The X4 Pro settled workload paces its first touch to completion of the second Home display. It retains the existing wait-quiet step and compares the complete run from boot. The observer in `settled_panels.c` copies each 48,000-byte monochrome plane and its two driver arguments. The verifier checks every completed display, including repeated frames. The X4 Pro and Picco sections workloads use the same first-touch checkpoint and compare from Settings entry.
+
+On X3, the all-six diagnostic records the linked band entry and pixel comparison calls on both native-section refreshes in each group. The verifier checks all 384 bands against the allocation trace. The reproduction also runs the six real row owners through the shared prepared-text guard, which checks C, C++, and Rust allocations and text measurements on every replay.

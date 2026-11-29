@@ -93,7 +93,7 @@ def verify_profiles(root, tip, frozen_path, build_pins):
               if p.is_file() and '__pycache__' not in p.parts and p.name not in ('pins.json','frozen-base.json','README.md')}
     encoded = json.dumps(inputs,sort_keys=True,separators=(',',':')).encode()
     require(inputs==manifest['inputs'] and hashlib.sha256(encoded).hexdigest()==pins['input_sha256']
-            =='7cd93c4d4202ecd2ab3174d51bbe4d102de8a87dbe4bdb1770910c8325023466',
+            =='c39f4cde17fb4f2f4f83ad927b683777f708c1994a07e7540fbfeb6b83c221d7',
             'profile generator differs from the independent base-only freeze')
     freeze_hash = '714ebee8639540f802f757f42d230d10bd4e9c11fda76e8f5a9455df7aec917a'
     require(sha(frozen_path)==freeze_hash==pins['frozen_base_sha256']==sha(root/'tools/frozen-base.json'),

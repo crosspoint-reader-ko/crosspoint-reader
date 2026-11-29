@@ -18,6 +18,7 @@ def main():
     p.add_argument('source',type=Path)
     p.add_argument('--repo',type=Path,required=True)
     p.add_argument('--candidate',required=True)
+    p.add_argument('--check-only',action='store_true',help='verify an already staged capture')
     args=p.parse_args()
     require(args.role in CASES[args.case], 'role outside fixed matrix')
     repo=args.repo.resolve()
@@ -34,7 +35,8 @@ def main():
         base=args.root/'runs'/args.case/'base'
         base_row,original=inspect(base,args.case,'base',pins[board,'base'],spec,repo_specs,pc('base'))
         verify_pair(args.case,args.role,args.source,base,row,base_row,requests,original)
-    stage(args.root,args.case,args.role,args.source)
+    if not args.check_only:
+        stage(args.root,args.case,args.role,args.source)
     print(f"Admitted {args.case}/{args.role}, {row['refreshes']} refreshes and {row['requests']} requests")
 
 

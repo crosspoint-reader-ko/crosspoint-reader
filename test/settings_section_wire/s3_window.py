@@ -7,6 +7,7 @@ from clock_window import DISPLAY, EVENT, functions
 from layout import require
 
 PACED = ('x4pro-sections', 'picco-sections')
+PACED_INPUT = (*PACED, 'x4pro-settled')
 HOME = 'FBF_HOME_REDRAW_COMPLETE'
 
 

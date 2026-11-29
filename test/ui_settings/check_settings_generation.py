@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "build/test"
-BASE = "3c2d128be1bcaa2b24922638e5b8c2b95f50e6df"
+BASE = "5abe77cf4588209f01376a3931a2913fc245e494"
 OBJECT = "text_golden/CMakeFiles/ClockRolloverPixels.dir/ClockRolloverPixels.cpp.o"
 DRIVER = r"""
 #include <FontCacheManager.h>

@@ -10,7 +10,7 @@ mkdir -p "$FBF5_OUT/compose-locks"
 export FBF5_OUT="$(cd "$FBF5_OUT" && pwd -P)"
 export EINK_QEMU_LOCKS="$FBF5_OUT/compose-locks" PYTHONDONTWRITEBYTECODE=1
 tip=$(git rev-parse HEAD)
-base=3c2d128be1bcaa2b24922638e5b8c2b95f50e6df
+base=5abe77cf4588209f01376a3931a2913fc245e494
 cli="$FBF_EVIDENCE/harness/tools/eink-qemu-0.9.1-133cc530"
 archive="$bundle/archive"
 gates="$FBF5_OUT/gates"
@@ -22,6 +22,7 @@ record = json.loads((Path(sys.argv[1])/'build-pins/c3/release.json').read_text()
 assert record['source'] == sys.argv[2], (record['source'], sys.argv[2])
 PY
 python3 "$archive/test_archive.py" "$repo"
+python3 "$repo/test/ui_settings/test_section_bands.py" --profile-tools "$bundle/measurements/profiles/tools"
 python3 "$bundle/measurements/profiles/tools/build.py" --repo "$repo" --out "$gates/profiles" --build-pins "$FBF5_OUT/profile-build-pins"
 mkdir -p "$pins"
 python3 "$archive/collect_profile_pins.py" "$FBF5_OUT/profile-build-pins" "$pins/profile-builds.json"
@@ -53,13 +54,16 @@ for trial in 1 2 3; do
   FBF5_CLOCK_REPEAT="$trial" python3 "$bundle/tools/capture.py" base clock
 done
 # Compare each stock/release pair under the same host load, including timer-driven allocations.
-for case_name in $(PYTHONPATH="$archive" python3 -c 'from layout import CASES; print(*CASES)'); do
+for case_name in $(PYTHONPATH="$archive" python3 -c 'from layout import CASES; print("x4pro-settled", *(c for c in CASES if c != "x4pro-settled"))'); do
   python3 "$bundle/tools/capture.py" base "$case_name" & base_job=$!
   python3 "$bundle/tools/capture.py" release "$case_name" & release_job=$!
   status=0
   wait "$base_job" || status=$?
   wait "$release_job" || status=$?
   if test "$status" != 0; then exit "$status"; fi
+  if test "$case_name" = x4pro-settled; then
+    python3 "$archive/admit_run.py" "$gates" "$case_name" release "$gates/runs/$case_name/release" --repo "$repo" --candidate "$tip" --check-only
+  fi
 done
 python3 "$bundle/tools/capture.py" compare c3 --jobs 4
 for role in base release; do

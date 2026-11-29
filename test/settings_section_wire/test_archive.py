@@ -29,6 +29,42 @@ class Gates(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_section_bands_reject_an_in_band_request(self):
+        from section_bands import measure
+        from unittest.mock import patch
+        marks = []
+        for frame in range(12):
+            for band in range(32):
+                start = frame * 200 + band * 4
+                for offset, kind in enumerate(('band_call', 'band_begin', 'cmp_call', 'cmp_result')):
+                    marks.append(f'{start + offset} {kind} 0 0 0 0')
+            marks.append(f'{frame * 200 + 129} display 0 0 0')
+        (self.root / 'prepared-spans.txt').write_text('\n'.join(marks))
+        console = [dict(t=i, line='from clearScreen to displayBuffer') for i in range(12)]
+        with patch('run.activity_at', return_value='Settings'):
+            self.assertEqual(measure(self.root, console, [])['bands'], 384)
+            with self.assertRaisesRegex(ValueError, 'allocation during band replay'):
+                measure(self.root, console, [(1, 1, 4096, 32, 0, 5, ())])
+
+    def test_settled_duplicate_refresh_pixels(self):
+        import settled_panel
+        path = self.root / 'panel-frames.bin'
+        start = {'qemu': ['/tests/panels.so,call=1000,out=' + str(path)]}
+        data = bytearray(2 * settled_panel.RECORD_BYTES)
+        path.write_bytes(data)
+        def read():
+            return dict(before_settings=['Home', 'Home'],
+                        panel_frames=settled_panel.frames(self.root, 2, start, 0x1003))
+        original = read()
+        settled_panel.compare(original, read())
+        data[-1] ^= 1
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'refresh 2 changed'):
+            settled_panel.compare(original, read())
+        path.write_bytes(data[:-1])
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            read()
+
     def test_missing_workload_and_role(self):
         for case,roles in CASES.items():
             if case!='footnotes':
@@ -216,5 +252,5 @@ class Gates(unittest.TestCase):
 if __name__=='__main__':
     if len(sys.argv)>1:
         REPO=Path(sys.argv.pop(1)).resolve()
-    sys.path.insert(0,str(REPO/'test/panel_reference'))
+    sys.path[:0] = [str(REPO/'test/panel_reference'), str(REPO/'test/simple_screen_wire')]
     unittest.main()

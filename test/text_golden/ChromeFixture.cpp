@@ -60,7 +60,7 @@ struct PreparedStatusPreview {
 
 void compareChromeBands(GfxRenderer& renderer, HalDisplay& display, const XpUiScene& scene, const XpUiPaint& body,
                         uint32_t header, uint32_t footer, const char* title, bool crash, int kind,
-                        const XpUiSettingsResources* rows) {
+                        const XpUiSettingsResources* rows, const char* const* footerLabels) {
   using namespace presentation_fixture;
   const auto original = display.pixels;
   const bool polarity = display.inverted;
@@ -68,13 +68,14 @@ void compareChromeBands(GfxRenderer& renderer, HalDisplay& display, const XpUiSc
     display.inverted = inverted;
     {
       const bool keyboard = header == 1;
-      const MappedInputManager::Labels hints{"« Back", crash ? "" : "Select",
-                                             crash      ? ""
-                                             : keyboard ? "Left"
-                                                        : "Up",
-                                             crash      ? ""
-                                             : keyboard ? "Right"
-                                                        : "Down"};
+      MappedInputManager::Labels hints{"« Back", crash ? "" : "Select",
+                                       crash      ? ""
+                                       : keyboard ? "Left"
+                                                  : "Up",
+                                       crash      ? ""
+                                       : keyboard ? "Right"
+                                                  : "Down"};
+      if (footerLabels) hints = {footerLabels[0], footerLabels[1], footerLabels[2], footerLabels[3]};
       struct Legacy {
         GfxRenderer& renderer;
         const XpUiPaint& body;

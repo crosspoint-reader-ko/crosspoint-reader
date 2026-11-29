@@ -2,6 +2,8 @@
 import hashlib
 import clock_window
 import s3_window
+import settled_panel
+import section_bands
 import json
 from pathlib import PurePosixPath
 import re
@@ -12,9 +14,9 @@ from pin_image import build_metadata, identity, machines
 from freeze_workloads import checkpoints, s3_frames, wire_sha
 
 BASE_ELF = {
-    'c3': 'cc7904dca35cb24827f7c791b7985b25778a068f7618c845758095934be22930',
-    'x4pro': 'cac11b40bd915ab9947e7794c07387fc594a9a50668727f43fdd8abc5b9ccd9e',
-    'picco': '23074f06c04a1b404943ce2ff676f14ea1763901ba85c9d78d794680285f8aca',
+    'c3': '1df16e94af4848c185d5c90b2d383d98d96713d3cab03840f5991629c531322b',
+    'x4pro': '0d4e8695ab05c62bc7a7470c94928fcdb1ed9dce0b779d2147785c5d5d478e77',
+    'picco': 'f1bd59442cd49758e1442abaa06ee270c02c586f63edf4d7e47f2d448ba3892f',
 }
 
 
@@ -75,7 +77,7 @@ def boot(start, pin, case):
 def script(folder, spec, case=None):
     emu = folder/'emu/script.txt'
     data = emu.read_bytes()
-    frozen = s3_window.original_script(data) if case in s3_window.PACED else data
+    frozen = s3_window.original_script(data) if case in s3_window.PACED_INPUT else data
     require(hashlib.sha256(frozen).hexdigest() == spec['script'], f'{folder}: wrong workload script')
     if (folder/'steps.txt').exists():
         require((folder/'steps.txt').read_bytes() == data, f'{folder}: source script differs')
@@ -136,6 +138,7 @@ def comparison_indices(case, n, specs):
 
 def inspect(folder, case, role, pin, spec, repo_specs, checkpoints_pc=None):
     import reference, run, verify
+    from wire_receipt import verify_wire
     emu = folder/'emu'
     events = run.records(emu/'run.jsonl')
     run.validate_steps(events, script(folder,spec,case), emu)
@@ -154,8 +157,11 @@ def inspect(folder, case, role, pin, spec, repo_specs, checkpoints_pc=None):
         require(len(displays) == n and len(frames) == 19 and frames == spec['frames'], f'{folder}: S3 frames or refreshes')
         row.update(settings_frames=frames, activities=displays[displays.index('SettingsList'):],
                    before_settings=displays[:displays.index('SettingsList')])
+        if case == 'x4pro-settled':
+            row['panel_frames'] = settled_panel.frames(folder, n, events[0], checkpoints_pc['display'])
         resets = [int((folder/'heap.bin.done').read_text().split()[3])]
     else:
+        verify_wire(folder, pin['flash'][machine_for(case)])
         frames,resets,count = reference.wire(folder/'wire.txt', 0x20 if case == 'x4' else 0x12)
         require(len(resets)==1 and n == count, f'{folder}: incomplete reset/refresh stream')
         if role == 'base':
@@ -172,6 +178,9 @@ def inspect(folder, case, role, pin, spec, repo_specs, checkpoints_pc=None):
                                if s.split()[1]=='display']
         require(len(row['instructions'])==n, f'{folder}: missing instruction spans')
     records = reference.heap_records(folder/'heap.bin',resets,True)
+    if case == 'all-six' and role == 'compare':
+        records = list(records)
+        row['prepared_sections'] = section_bands.measure(folder, console, records)
     operations = None
     if case == 'clock' or case in S3:
         records = list(records)
@@ -179,8 +188,9 @@ def inspect(folder, case, role, pin, spec, repo_specs, checkpoints_pc=None):
             row['clock_window'], operations = clock_window.measure(folder, records, console, events[0], checkpoints_pc)
         else:
             s3_window.check_realloc(records, checkpoints_pc['realloc'])
-            if case in s3_window.PACED:
-                row['settings_window'], operations = s3_window.measure(folder, records, checkpoints_pc, console, events, row)
+            window, scoped = s3_window.measure(folder, records, checkpoints_pc, console, events, row)
+            row['settings_window'] = window
+            operations = scoped if case in s3_window.PACED else [(r[1], r[3]) for r in records]
     requests = [(k,size) for _,k,_,size,*_ in records if k in (1,3)]
     require(requests, f'{folder}: empty request trace')
     row.update(requests=len(requests), request_sha256=hashlib.sha256(json.dumps(requests).encode()).hexdigest())
@@ -209,6 +219,7 @@ def verify_pair(case,role,folder,base,row,base_row,requests,original):
                     f'{case}: Settings refresh count changed')
         else:
             require(row['refreshes']==base_row['refreshes'], f'{case}: refresh count changed')
+            settled_panel.compare(base_row, row)
     else:
         wire_pair(case,role,folder,base,row)
     if role == 'release':

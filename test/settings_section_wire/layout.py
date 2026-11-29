@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 
-BASE = '3c2d128be1bcaa2b24922638e5b8c2b95f50e6df'
+BASE = '5abe77cf4588209f01376a3931a2913fc245e494'
 SDK = '50733e3708231af258dad22b41b038b445dc59e3'
 INHERITED = 'general controls clock bluetooth koreader status-cache home-fixture sync-fixture'.split()
 ROLES = ('base', 'release', 'compare')
