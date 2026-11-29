@@ -16,6 +16,26 @@ struct RenderContext<'a, 'b> {
     dither_images: bool,
 }
 impl RenderContext<'_, '_> {
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    #[inline(never)]
+    fn resident_text(&self, inverted: bool) -> bool {
+        use renderer::Refusal;
+        let session = self.access.owner;
+        if session.leaves.query(PhysicalQuery::IsUc8253) == 0 {
+            return false;
+        }
+        let reason = if inverted {
+            Refusal::Inverted
+        } else if !self.text_only() {
+            Refusal::Images
+        } else if session.has_clippings() {
+            Refusal::Clippings
+        } else {
+            return true;
+        };
+        reason.log(self);
+        false
+    }
     fn geometry(&self) -> PageGeometry {
         self.access.owner.page_resources(self.access).geometry()
     }
@@ -207,27 +227,9 @@ impl EpubSession {
             ..PageGeometry::EMPTY
         };
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let strip_enabled = if self.leaves.query(PhysicalQuery::IsUc8253) == 0 {
-            false
-        } else {
-            use renderer::Refusal;
-            let reason = if !strip_enabled {
-                Some(Refusal::Navigation)
-            } else if geometry.inverted {
-                Some(Refusal::Inverted)
-            } else if !context.text_only() {
-                Some(Refusal::Images)
-            } else if context.elements() > 512 {
-                Some(Refusal::Elements)
-            } else if self.has_clippings() {
-                Some(Refusal::Clippings)
-            } else {
-                None
-            };
-            if let Some(reason) = reason {
-                reason.log(&context);
-            }
-            strip_enabled && reason.is_none()
+        let strip_enabled = {
+            let _ = strip_enabled;
+            context.resident_text(geometry.inverted)
         };
         let committed = renderer::run(
             self.page_resources(access),

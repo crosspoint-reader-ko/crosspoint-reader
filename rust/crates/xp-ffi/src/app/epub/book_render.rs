@@ -591,13 +591,7 @@ impl EpubSession {
         self.settle_overlay_refresh(access);
     }
 
-    fn book_contents(
-        &self,
-        access: &ResourceAccess<'_>,
-        page: Page,
-        viewport: &Viewport,
-        text_turn: bool,
-    ) -> bool {
+    fn book_contents(&self, access: &ResourceAccess<'_>, page: Page, viewport: &Viewport) -> bool {
         #[cfg(feature = "app-test")]
         if let Some(hook) = self.book_render_hooks {
             unsafe {
@@ -616,7 +610,7 @@ impl EpubSession {
             viewport.spec.font,
             viewport.spec.dither_images(),
             viewport.margins,
-            cfg!(feature = "reader-strips") || text_turn,
+            cfg!(feature = "reader-strips"),
         )
     }
 
@@ -748,12 +742,7 @@ impl EpubSession {
     }
 
     #[inline(always)]
-    fn book_render_page(
-        &self,
-        access: &ResourceAccess<'_>,
-        viewport: &Viewport,
-        text_turn: bool,
-    ) -> bool {
+    fn book_render_page(&self, access: &ResourceAccess<'_>, viewport: &Viewport) -> bool {
         let section = self.section(access).expect("book section");
         let index = self.model(|state| state.current.page);
         let page = unsafe { self.load_page(section, index) };
@@ -804,7 +793,7 @@ impl EpubSession {
             unsafe { (hook.discard)(hook.context) };
         }
         let start = unsafe { (self.runtime.now_ms)() };
-        if !self.book_contents(access, page, viewport, text_turn) {
+        if !self.book_contents(access, page, viewport) {
             self.model(|state| state.facts.frame_stale = true);
             return false;
         }
@@ -866,7 +855,7 @@ impl EpubSession {
 
     pub(super) fn render_book(&self, access: &ResourceAccess<'_>) {
         #[cfg(feature = "display-uc8253")]
-        let turn_origin = {
+        {
             let origin = self.model(|state| {
                 state.turn_origin.take().filter(|origin| {
                     i32::from(origin.get() - 1) != state.current.page
@@ -882,17 +871,13 @@ impl EpubSession {
                 use super::render_resources::physical::{Physical, Query};
                 let target = self.leaves.query(Query::IsUc8253) != 0;
                 if target && self.leaves.framebuffer().0.is_null() {
+                    self.book_log(0, b"Band refusal: mirror");
                     // Both the buffered draw and today's band mirror require the frame.
                     self.model(|state| state.current.page = i32::from(origin.get() - 1));
                     return;
                 }
-                target.then_some(origin)
-            } else {
-                None
             }
-        };
-        #[cfg(not(feature = "display-uc8253"))]
-        let turn_origin: Option<core::num::NonZeroU16> = None;
+        }
         self.clear_page_metadata(access);
         let Some(book) = self.book(access) else {
             return;
@@ -908,8 +893,7 @@ impl EpubSession {
         let mut viewport = MaybeUninit::uninit();
         self.book_viewport(&mut viewport);
         let viewport = unsafe { viewport.assume_init() };
-        let opening_section = self.section(access).is_none();
-        if opening_section && !self.book_initial_section(access, &viewport.spec) {
+        if self.section(access).is_none() && !self.book_initial_section(access, &viewport.spec) {
             return;
         }
         if !self.book_extend(access, &viewport.spec) {
@@ -956,9 +940,7 @@ impl EpubSession {
             return;
         }
         self.book_bookmark(access);
-        let text_turn =
-            turn_origin.is_some() || (cfg!(feature = "display-uc8253") && opening_section);
-        if !self.book_render_page(access, &viewport, text_turn) {
+        if !self.book_render_page(access, &viewport) {
             return;
         }
         let (spine, page, saved) =

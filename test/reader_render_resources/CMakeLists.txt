@@ -85,6 +85,7 @@ if(TARGET ReaderPageTransfer)
         target_link_libraries(Reader${fixture} PRIVATE ${archive})
         add_test(NAME Reader${fixture} COMMAND Reader${fixture})
       endforeach()
+      add_test(NAME ReaderDenseFooter COMMAND ReaderDenseReplay --footer-overlap)
       add_test(NAME ReaderStyledText COMMAND ReaderDenseReplay --styles-admitted)
     endif()
     add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp

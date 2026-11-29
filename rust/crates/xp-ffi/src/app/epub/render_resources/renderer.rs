@@ -13,10 +13,8 @@ pub(crate) type StatusPainter<'a> = dyn Fn(&mut crate::page_render::direct::Targ
 #[cfg(feature = "display-uc8253")]
 #[derive(Clone, Copy)]
 pub(crate) enum Refusal {
-    Navigation,
     Inverted,
     Images,
-    Elements,
     Clippings,
     Mirror,
     StatusSample,
@@ -43,10 +41,8 @@ impl Refusal {
         context.log(
             0,
             match self {
-                Self::Navigation => b"Band refusal: navigation",
                 Self::Inverted => b"Band refusal: inverted",
                 Self::Images => b"Band refusal: images",
-                Self::Elements => b"Band refusal: element-limit",
                 Self::Clippings => b"Band refusal: clippings",
                 Self::Mirror => b"Band refusal: mirror",
                 Self::StatusSample => b"Band refusal: status-sample",

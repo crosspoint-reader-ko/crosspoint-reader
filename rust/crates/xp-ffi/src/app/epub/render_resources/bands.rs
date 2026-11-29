@@ -19,16 +19,27 @@ const BYTES: usize = ROWS * STRIDE;
 struct Status {
     mask: Allocation,
     orientation: u8,
-    left: usize,
-    stride: usize,
-    first: usize,
-    end: usize,
+    paired: bool,
+    left: u8,
+    stride: u8,
+    first: u16,
+    end: u16,
 }
 impl Status {
+    fn region(&self) -> (usize, usize, usize, usize) {
+        (
+            self.left.into(),
+            self.stride.into(),
+            self.first.into(),
+            self.end.into(),
+        )
+    }
+
     #[inline(never)]
     fn prepare_target<P: physical::Physical, C: Context>(
         turn: &TextTurn<'_, '_, P, C>,
         scratch: *mut u8,
+        paired: bool,
     ) -> Option<*mut crate::page_render::direct::Target> {
         let call = turn.call;
         let mut target = unsafe { gray::snapshot()? };
@@ -65,13 +76,24 @@ impl Status {
             return None;
         }
         // The native mask is empty until the logical footer has been painted.
-        let mask = Allocation::allocate(
-            call.resources,
-            abi::MEMORY_DEFAULT,
-            bytes.max(core::mem::size_of::<crate::page_render::direct::Target>()),
-        )?;
+        let layer_bytes = bytes.max(core::mem::size_of::<crate::page_render::direct::Target>());
+        let mask_bytes = layer_bytes + if paired { bytes } else { 0 };
+        let mask = Allocation::allocate(call.resources, abi::MEMORY_DEFAULT, mask_bytes)?;
         unsafe {
-            scratch.write_bytes(255, logical_bytes);
+            if paired {
+                let status = turn.status.borrow();
+                let old = status.as_ref()?;
+                if old.orientation != orientation || old.region() != (left, stride, first, end) {
+                    return None;
+                }
+                // Preserve the white-background result past the temporary target at the front.
+                ptr::copy_nonoverlapping(
+                    old.mask.as_ptr(),
+                    mask.as_ptr().add(mask.len() - bytes),
+                    bytes,
+                );
+            }
+            scratch.write_bytes(if paired { 0 } else { 255 }, logical_bytes);
         }
         t.buffer = scratch;
         t.buffer_len = logical_bytes as u32;
@@ -87,10 +109,11 @@ impl Status {
         turn.status.replace(Some(Self {
             mask,
             orientation,
-            left,
-            stride,
-            first,
-            end,
+            paired,
+            left: left as u8,
+            stride: stride as u8,
+            first: first as u16,
+            end: end as u16,
         }));
         Some(ptr)
     }
@@ -110,24 +133,26 @@ impl Status {
                 t.origin_y as usize,
             )
         };
+        let (_, row_bytes, first, end) = self.region();
         self.mask
             .as_ptr()
-            .write_bytes(255, self.stride * (self.end - self.first));
+            .write_bytes(if self.paired { 0 } else { 255 }, row_bytes * (end - first));
         self.pack(logical, self.orientation, stride, top);
         stamp
     }
 
     fn pack(&self, logical: &[u8], orientation: u8, logical_stride: usize, top: usize) {
-        let native = unsafe {
-            slice::from_raw_parts_mut(self.mask.as_ptr(), self.stride * (self.end - self.first))
-        };
+        let (left, row_bytes, first, end) = self.region();
+        let native =
+            unsafe { slice::from_raw_parts_mut(self.mask.as_ptr(), row_bytes * (end - first)) };
         for (index, &byte) in logical.iter().enumerate() {
-            if byte == 255 {
+            let bits = if self.paired { byte } else { !byte };
+            if bits == 0 {
                 continue;
             }
             let y = top + index / logical_stride;
             for bit in 0..8 {
-                if byte & (0x80 >> bit) != 0 {
+                if bits & (0x80 >> bit) == 0 {
                     continue;
                 }
                 let x = (index % logical_stride) * 8 + bit;
@@ -137,21 +162,40 @@ impl Status {
                     2 => (WIDTH - 1 - y, x),
                     _ => (x, y),
                 };
-                native[(py - self.first) * self.stride + px / 8 - self.left] &= !(0x80 >> (px & 7));
+                let dst = &mut native[(py - first) * row_bytes + px / 8 - left];
+                let bit = 0x80 >> (px & 7);
+                if self.paired {
+                    *dst |= bit
+                } else {
+                    *dst &= !bit
+                }
             }
         }
     }
     fn overlay(&self, band: &mut [u8], y: usize, rows: usize) {
-        for row in self.first.max(y)..self.end.min(y + rows) {
-            let offset = (row - y) * STRIDE + self.left;
+        let (left, row_bytes, first, end) = self.region();
+        for row in first.max(y)..end.min(y + rows) {
+            let offset = (row - y) * STRIDE + left;
             let mask = unsafe {
-                slice::from_raw_parts(
-                    self.mask.as_ptr().add((row - self.first) * self.stride),
-                    self.stride,
-                )
+                slice::from_raw_parts(self.mask.as_ptr().add((row - first) * row_bytes), row_bytes)
             };
-            for (dst, src) in band[offset..offset + self.stride].iter_mut().zip(mask) {
-                *dst &= src;
+            let pixels = &mut band[offset..offset + row_bytes];
+            if self.paired {
+                let white = unsafe {
+                    slice::from_raw_parts(
+                        self.mask
+                            .as_ptr()
+                            .add(self.mask.len() - row_bytes * (end - row)),
+                        row_bytes,
+                    )
+                };
+                for ((dst, w), k) in pixels.iter_mut().zip(white).zip(mask) {
+                    *dst = (*dst & w) | k;
+                }
+            } else {
+                for (dst, src) in pixels.iter_mut().zip(mask) {
+                    *dst &= src;
+                }
             }
         }
     }
@@ -164,6 +208,7 @@ struct TextTurn<'a, 'b, P, C> {
     fonts: RefCell<Option<crate::font_runtime::PresentationFonts>>,
     mirrored: Cell<usize>,
     mirror: Cell<*mut u8>,
+    refusal: Cell<Refusal>,
 }
 
 #[inline(never)]
@@ -177,6 +222,7 @@ pub(super) fn render<P: physical::Physical, C: Context>(
         fonts: RefCell::new(None),
         mirrored: Cell::new(0),
         mirror: Cell::new(ptr::null_mut()),
+        refusal: Cell::new(Refusal::StatusSample),
     };
     if let Err(reason) = turn.prepare() {
         call.gray.take();
@@ -227,14 +273,23 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             return Err(Refusal::Mirror);
         }
         self.mirror.set(mirror);
-        let mut prepared = Err(Refusal::StatusSample);
-        call.replay
+        if call
+            .replay
             .context
             .with_status_painter(true, |paint_status| {
-                prepared = self.prepare_status(paint_status);
-                prepared.is_ok()
-            });
-        prepared
+                match self.prepare_status(paint_status) {
+                    Ok(()) => true,
+                    Err(reason) => {
+                        self.refusal.set(reason);
+                        false
+                    }
+                }
+            })
+        {
+            Ok(())
+        } else {
+            Err(self.refusal.get())
+        }
     }
 
     fn prepare_status(&self, paint_status: &StatusPainter<'_>) -> Result<(), Refusal> {
@@ -246,12 +301,33 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             return Err(Refusal::Scratch);
         }
         let scratch = call.frame.buffer(PlaneBuffer::Scratch);
-        let target = Status::prepare_target(self, scratch).ok_or(Refusal::StatusTarget)?;
+        let stamp = self.capture_status(scratch, paint_status, false)?;
+        match self.attach(scratch, stamp) {
+            Err(Refusal::FooterOverlap) => {
+                // Reuse the same status facts. Drop the first plan before another font lookup.
+                self.call.gray.take();
+                let second = self.capture_status(scratch, paint_status, true)?;
+                if second != stamp {
+                    return Err(Refusal::Generation);
+                }
+                self.attach(scratch, second)
+            }
+            result => result,
+        }
+    }
+
+    #[inline(always)]
+    fn capture_status(
+        &self,
+        scratch: *mut u8,
+        paint_status: &StatusPainter<'_>,
+        paired: bool,
+    ) -> Result<u32, Refusal> {
+        let target = Status::prepare_target(self, scratch, paired).ok_or(Refusal::StatusTarget)?;
         if !paint_status(unsafe { &mut *target }) {
             return Err(Refusal::StatusPaint);
         }
-        let stamp = unsafe { self.status.borrow().as_ref().unwrap().finish() };
-        self.attach(scratch, stamp)
+        Ok(unsafe { self.status.borrow().as_ref().unwrap().finish() })
     }
     unsafe fn raster(&self, scratch: *mut u8, y: u16, rows: u16) -> bool {
         let p = self.call.replay.physical;
@@ -299,11 +375,10 @@ impl<P: physical::Physical, C: Context> TextTurn<'_, '_, P, C> {
             return Err(Refusal::Generation);
         }
         call.prepare_gray(true)?;
-        if !call
-            .gray
-            .borrow()
-            .as_ref()
-            .is_some_and(|plan| plan.body_bottom() <= call.frame.owner.frame.page.get().status_top)
+        if !self.status.borrow().as_ref().unwrap().paired
+            && !call.gray.borrow().as_ref().is_some_and(|plan| {
+                plan.body_bottom() <= call.frame.owner.frame.page.get().status_top
+            })
         {
             return Err(Refusal::FooterOverlap);
         }
