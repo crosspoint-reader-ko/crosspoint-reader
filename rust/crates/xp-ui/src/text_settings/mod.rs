@@ -22,7 +22,8 @@ pub enum Field {
     ParagraphGap,
     Indent,
     Alignment,
-    Margin,
+    MarginVertical,
+    MarginHorizontal,
     Focus,
     Hyphenation,
     Embedded,
@@ -31,7 +32,7 @@ pub enum Field {
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Values {
-    pub fields: [u8; 11],
+    pub fields: [u8; 12],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -83,7 +84,7 @@ impl State {
         match self.tab {
             0 => i32::from(self.font_count),
             1 => i32::from(self.size_count),
-            2 => 7,
+            2 => Field::Focus as i32,
             3 => 4,
             _ => 0,
         }
@@ -247,7 +248,7 @@ impl State {
             2 => (5, value),
             4 => (6, value),
             5 => (5, value),
-            6 => (9, value.min(40) / 5),
+            6 | 7 => (9, value.min(40) / 5),
             _ => return Edit::default(),
         };
         Edit {
@@ -262,7 +263,7 @@ impl State {
 pub fn choice(field: u8, index: u8) -> u8 {
     match field {
         1 => 50 + index.min(6) * 25,
-        6 => index.min(8) * 5,
+        6 | 7 => index.min(8) * 5,
         _ => index,
     }
 }

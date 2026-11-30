@@ -113,6 +113,7 @@ pub struct XpEpubSettings {
     pub ble_enabled: u8,
     pub dictionary_available: u8,
     pub refresh_frequency: u8,
+    pub screen_margin_horizontal: u8,
     pub font_family: XpAppText,
 }
 
@@ -733,20 +734,14 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubSettings, orientation) == 4);
     assert!(core::mem::offset_of!(XpEpubSettings, dictionary_available) == 26);
     assert!(core::mem::offset_of!(XpEpubSettings, refresh_frequency) == 27);
-    assert!(
-        core::mem::offset_of!(XpEpubSettings, font_family)
-            == if core::mem::size_of::<usize>() == 8 {
-                32
-            } else {
-                28
-            }
-    );
+    assert!(core::mem::offset_of!(XpEpubSettings, screen_margin_horizontal) == 28);
+    assert!(core::mem::offset_of!(XpEpubSettings, font_family) == 32);
     assert!(
         core::mem::size_of::<XpEpubSettings>()
             == if core::mem::size_of::<usize>() == 8 {
                 48
             } else {
-                36
+                40
             }
     );
 };

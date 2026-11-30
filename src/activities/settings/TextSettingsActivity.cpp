@@ -36,7 +36,7 @@ static_assert(offsetof(XpUiTextLayout, tab_spacing) == 86);
 static_assert(offsetof(XpUiTextLayout, underline) == 88);
 static_assert(offsetof(XpUiTextLayout, full_slot) == 90);
 static_assert(offsetof(XpUiTextLayout, reserved) == 91);
-static_assert(sizeof(XpUiTextValues) == 11 && alignof(XpUiTextValues) == 1);
+static_assert(sizeof(XpUiTextValues) == 12 && alignof(XpUiTextValues) == 1);
 static_assert(offsetof(XpUiTextValues, fields) == 0);
 static_assert(sizeof(XpUiTextEdit) == 8 && alignof(XpUiTextEdit) == 4);
 static_assert(offsetof(XpUiTextEdit, value) == 0);
@@ -75,9 +75,9 @@ constexpr uint8_t CrossPointSettings::* FIELDS[] = {
     &CrossPointSettings::lineSpacing,           &CrossPointSettings::wordSpacing,
     &CrossPointSettings::characterSpacing,      &CrossPointSettings::extraParagraphSpacing,
     &CrossPointSettings::paragraphIndentSpaces, &CrossPointSettings::paragraphAlignment,
-    &CrossPointSettings::screenMargin,          &CrossPointSettings::focusReadingEnabled,
-    &CrossPointSettings::hyphenationEnabled,    &CrossPointSettings::embeddedStyle,
-    &CrossPointSettings::textAntiAliasing};
+    &CrossPointSettings::screenMargin,          &CrossPointSettings::screenMarginHorizontal,
+    &CrossPointSettings::focusReadingEnabled,   &CrossPointSettings::hyphenationEnabled,
+    &CrossPointSettings::embeddedStyle,         &CrossPointSettings::textAntiAliasing};
 uint16_t rowCount(const XpUiTextState& state) {
   switch (static_cast<TextSettingsActivity::Tab>(state.tab)) {
     case TextSettingsActivity::Tab::Family:
@@ -85,7 +85,7 @@ uint16_t rowCount(const XpUiTextState& state) {
     case TextSettingsActivity::Tab::Size:
       return state.size_count;
     case TextSettingsActivity::Tab::Layout:
-      return 7;
+      return XP_UI_TEXT_FOCUS;
     case TextSettingsActivity::Tab::Style:
       return 4;
     case TextSettingsActivity::Tab::Count:
@@ -105,7 +105,8 @@ static_assert(FIELDS[XP_UI_TEXT_CHARACTER] == &CrossPointSettings::characterSpac
 static_assert(FIELDS[XP_UI_TEXT_PARAGRAPH_GAP] == &CrossPointSettings::extraParagraphSpacing);
 static_assert(FIELDS[XP_UI_TEXT_INDENT] == &CrossPointSettings::paragraphIndentSpaces);
 static_assert(FIELDS[XP_UI_TEXT_ALIGNMENT] == &CrossPointSettings::paragraphAlignment);
-static_assert(FIELDS[XP_UI_TEXT_MARGIN] == &CrossPointSettings::screenMargin);
+static_assert(FIELDS[XP_UI_TEXT_MARGIN_VERTICAL] == &CrossPointSettings::screenMargin);
+static_assert(FIELDS[XP_UI_TEXT_MARGIN_HORIZONTAL] == &CrossPointSettings::screenMarginHorizontal);
 static_assert(FIELDS[XP_UI_TEXT_FOCUS] == &CrossPointSettings::focusReadingEnabled);
 static_assert(FIELDS[XP_UI_TEXT_HYPHENATION] == &CrossPointSettings::hyphenationEnabled);
 static_assert(FIELDS[XP_UI_TEXT_EMBEDDED] == &CrossPointSettings::embeddedStyle);
@@ -229,7 +230,7 @@ void TextSettingsActivity::activateRow(int row) {
       break;
     case XP_UI_TEXT_OPTIONS: {
       const uint8_t language = static_cast<uint8_t>(I18N.getLanguage());
-      // Screen margin has the most options.
+      // The screen margins have the most options.
       constexpr size_t maxOptions = (CrossPointSettings::SCREEN_MARGIN_MAX - CrossPointSettings::SCREEN_MARGIN_MIN) /
                                         CrossPointSettings::SCREEN_MARGIN_STEP +
                                     1;
@@ -301,8 +302,9 @@ const char* TextSettingsActivity::text(uint32_t handle) const {
     case Tab::Size:
       return index < sizes_.size() ? (value ? tr(STR_SELECTED) : sizes_[index].name.c_str()) : nullptr;
     case Tab::Layout:
-      return index < 7 ? (value ? rowText[index] : xp_ui_text_label(rendering.language, 1, index, 0, nullptr, 0))
-                       : nullptr;
+      return index < XP_UI_TEXT_FOCUS
+                 ? (value ? rowText[index] : xp_ui_text_label(rendering.language, 1, index, 0, nullptr, 0))
+                 : nullptr;
     case Tab::Style:
       return index < 4 ? xp_ui_text_label(rendering.language, 2, index, 0, nullptr, 0) : nullptr;
     case Tab::Count:
@@ -378,7 +380,7 @@ bool TextSettingsActivity::buildRustScene(XpUiScene& scene) {
     renderingScroll = rendering.tabs[rendering.tab].pending_scroll;
   }
   values = sampleValues();
-  for (uint8_t i = 0; i < 7; ++i) {
+  for (uint8_t i = 0; i < XP_UI_TEXT_FOCUS; ++i) {
     char scratch[16];
     const char* value = xp_ui_text_label(rendering.language, 3, i, values.fields[i], scratch, sizeof(scratch));
     // Translated values remain borrowed; only numeric values use these fixed slots.

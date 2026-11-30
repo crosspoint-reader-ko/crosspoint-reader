@@ -539,7 +539,7 @@ static const LegacyEpubLeaves leaves = [] {
   };
   table.physical.fonts_take_corrupt_notice = []() -> uint8_t { stable(); return SdCardFont::takeCorruptGlyphNotice(); };
   table.physical.settings_snapshot = [](uint8_t, XpEpubSettings* out) {
-    leaf(); assert(out); *out = {}; out->screen_margin = SETTINGS.screenMargin;
+    leaf(); assert(out); *out = {}; out->screen_margin = out->screen_margin_horizontal = SETTINGS.screenMargin;
   };
   table.physical.settings_render_spec = [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {
     stable(); assert(out); const auto spec = SETTINGS.readerRenderSpec(width, height);

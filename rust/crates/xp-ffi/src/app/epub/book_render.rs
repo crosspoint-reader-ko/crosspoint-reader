@@ -415,19 +415,23 @@ impl EpubSession {
     fn book_viewport(&self, out: &mut MaybeUninit<Viewport>) {
         let mut margins = [0; 4];
         unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
-        let margin = i32::from(self.settings(false).screen_margin);
+        let settings = self.settings(false);
+        let margin = i32::from(settings.screen_margin);
+        let side = i32::from(settings.screen_margin_horizontal);
         let geometry = self.book_geometry();
-        for index in [0, 1, 3] {
-            margins[index] = margins[index].wrapping_add(margin);
+        for (index, value) in [(0, margin), (1, side), (3, side)] {
+            margins[index] = margins[index].wrapping_add(value);
         }
-        let status = geometry.status_height as u8;
-        let extra = if self.model(|state| state.auto_turn)
-            && (status == 0 || i32::from(status) == geometry.progress_height)
-        {
-            margin.max(i32::from(status.wrapping_add(geometry.status_margin as u8)))
-        } else {
-            margin.max(i32::from(status))
-        };
+        // Only the text lane makes the status bar taller than the progress bar.
+        let has_lane = geometry.status_height > geometry.progress_height;
+        let auto_turn = self.model(|state| state.auto_turn);
+        let mut extra = margin + geometry.status_height;
+        if auto_turn && !has_lane {
+            extra += geometry.status_margin;
+        }
+        if auto_turn || has_lane {
+            extra += xp_ui::reader::status::TEXT_LIFT;
+        }
         margins[2] = margins[2].wrapping_add(extra);
         let width = geometry
             .width

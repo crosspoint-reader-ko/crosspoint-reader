@@ -32,7 +32,7 @@ void compare(const BoardConfig::BoardProfile& profile, GfxRenderer::Orientation 
   a.nav.reset(focus);
   a.mappedInput.touch = BoardConfig::hasTouch();
   a.enterGeometry();
-  const int count = tab < 2 ? 20 : tab == 2 ? 7 : 4;
+  const int count = tab < 2 ? 20 : tab == 2 ? 8 : 4;
   for (int i = 0; i < count; ++i) {
     fui::ListItem row;
     row.label = tab == 3 ? "Hyphenation (no preview)" : "Paragraph Indentation";

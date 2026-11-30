@@ -35,7 +35,7 @@ static XpEpubLeaves physicalLeaves() {
   table.settings_snapshot = [](uint8_t resolve, XpEpubSettings* out) {
     assert(resolve <= 1 && out); *out = {};
     out->font = resolve ? SETTINGS.getReaderFontId() : 0;
-    out->screen_margin = SETTINGS.screenMargin;
+    out->screen_margin = out->screen_margin_horizontal = SETTINGS.screenMargin;
   };
   table.settings_render_spec = [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {
     assert(active && out && width == active->reader.buildViewportWidth && height == active->reader.buildViewportHeight);

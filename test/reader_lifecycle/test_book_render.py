@@ -80,6 +80,30 @@ def recovery_expectation(trace):
     return b''.join(output)
 
 
+def margin_expectation(trace):
+    # The bottom reserve is margin + status bar + text lift; the old trace used the larger of
+    # margin and status bar. Only the laid-out height and bottom margin may change.
+    margin, progress, status_margin, lift = 6, 4, 5, 4
+    output = []; heights = None
+    for line in trace.splitlines(keepends=True):
+        if line.startswith(b'case '):
+            variant = int(line.split()[2])
+            auto = variant & 1
+            status = 0 if variant & 2 else (4 if variant & 4 else 20)
+            lane = status > progress
+            auto_margin = status_margin if auto and status in (0, progress) else 0
+            old = max(margin, status + auto_margin)
+            new = margin + status + auto_margin + (lift if auto or lane else 0)
+            heights = b' 582 %d' % (790 - old), b' 582 %d' % (790 - new)
+            bottoms = b'contents 7 8 %d ' % (3 + old), b'contents 7 8 %d ' % (3 + new)
+        elif line.startswith((b'spec ', b'state ')):
+            line = line.replace(*heights)
+        elif line.startswith(b'contents '):
+            line = line.replace(*bottoms)
+        output.append(line)
+    return b''.join(output)
+
+
 def candidate():
     assert sys.argv[1:] in ([], ['--release-log']), 'expected only --release-log'
     release = '--release-log' in sys.argv
@@ -91,7 +115,7 @@ def candidate():
     assert digest(compressed) == gzip_sha and digest(expected) == trace_sha
     counts = collections.Counter(line.split(b' ', 1)[0].decode() for line in expected.splitlines())
     assert len(expected.splitlines()) == lines and counts['case'] == counts['state'] == counts['flags'] == 224
-    expected = recovery_expectation(expected)
+    expected = margin_expectation(recovery_expectation(expected))
     source_path = ROOT / 'rust' / PRODUCTION
     production = source_path.read_bytes()
     native_path = ROOT / HISTORICAL_START

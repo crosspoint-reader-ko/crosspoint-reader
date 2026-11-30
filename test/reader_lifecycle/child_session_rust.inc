@@ -120,7 +120,7 @@ static void configureChildLeaves() {
   childLeaves.physical.settings_snapshot = [](uint8_t font, XpEpubSettings* out) {
     assert(!modelDepth && !font);
     *out = {};
-    out->screen_margin = SETTINGS.screenMargin;
+    out->screen_margin = out->screen_margin_horizontal = SETTINGS.screenMargin;
     out->dictionary_available = SETTINGS.dictionaryName[0] != '\0';
   };
   childLeaves.book.section.section_page_count = [](void* raw) -> uint16_t {

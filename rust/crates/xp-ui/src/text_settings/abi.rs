@@ -23,7 +23,7 @@ const _: () = {
     assert!(core::mem::offset_of!(view::Layout, underline) == 88);
     assert!(core::mem::offset_of!(view::Layout, full_slot) == 90);
     assert!(core::mem::offset_of!(view::Layout, reserved) == 91);
-    assert!(core::mem::size_of::<Values>() == 11);
+    assert!(core::mem::size_of::<Values>() == 12);
     assert!(core::mem::align_of::<Values>() == 1);
     assert!(core::mem::offset_of!(Values, fields) == 0);
     assert!(core::mem::size_of::<Edit>() == 8);
@@ -64,11 +64,12 @@ const _: () = {
     assert!(Field::ParagraphGap as u8 == 3);
     assert!(Field::Indent as u8 == 4);
     assert!(Field::Alignment as u8 == 5);
-    assert!(Field::Margin as u8 == 6);
-    assert!(Field::Focus as u8 == 7);
-    assert!(Field::Hyphenation as u8 == 8);
-    assert!(Field::Embedded as u8 == 9);
-    assert!(Field::Antialiasing as u8 == 10);
+    assert!(Field::MarginVertical as u8 == 6);
+    assert!(Field::MarginHorizontal as u8 == 7);
+    assert!(Field::Focus as u8 == 8);
+    assert!(Field::Hyphenation as u8 == 9);
+    assert!(Field::Embedded as u8 == 10);
+    assert!(Field::Antialiasing as u8 == 11);
     assert!(
         FAMILY > crate::model::EffectKind::Scroll as u8
             && SIZE == FAMILY + 1

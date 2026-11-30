@@ -33,7 +33,8 @@ code = '#include "' + str(ROOT / "test/reader_children/selection_legacy_wire.h")
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
-struct CrossPointSettings { enum {FRONT_HW_BACK,FRONT_HW_CONFIRM,FRONT_HW_LEFT,FRONT_HW_RIGHT}; };
+struct CrossPointSettings { enum {FRONT_HW_BACK,FRONT_HW_CONFIRM,FRONT_HW_LEFT,FRONT_HW_RIGHT};
+ static constexpr unsigned SCREEN_MARGIN_MIN=0,SCREEN_MARGIN_MAX=40,SCREEN_MARGIN_STEP=5; };
 struct Settings {
  int frontButtonBack=3,frontButtonConfirm=2,frontButtonLeft=1,frontButtonRight=0;
  int fontFamily=0,fontPointSize=12,language=0;

@@ -50,7 +50,7 @@ void renderPreview(GfxRenderer& renderer, PreviewLayout& layout, int padding, in
   XpUiTextPreviewKey key{};
   key.font_id = SETTINGS.getReaderFontId();
   key.point_size = SETTINGS.fontPointSize;
-  key.margin = SETTINGS.screenMargin;
+  key.margin = SETTINGS.screenMarginHorizontal;
   key.compression = SETTINGS.getReaderLineCompression();
   key.alignment = SETTINGS.paragraphAlignment;
   key.paragraph_gap = SETTINGS.extraParagraphSpacing != 0;

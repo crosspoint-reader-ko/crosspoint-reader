@@ -626,6 +626,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                     .ble_enabled = settings.ble.enabled,
                     .dictionary_available = static_cast<uint8_t>(settings.dictionaryName[0] != '\0'),
                     .refresh_frequency = settings.refreshFrequency,
+                    .screen_margin_horizontal = settings.screenMarginHorizontal,
                     .font_family = text(settings.sdFontFamilyName)};
           },
       .settings_render_spec =

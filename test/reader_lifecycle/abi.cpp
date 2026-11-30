@@ -57,8 +57,8 @@ static_assert(std::is_standard_layout_v<XpEpubSettings>);
 static_assert(offsetof(XpEpubSettings, orientation) == 4);
 static_assert(offsetof(XpEpubSettings, dictionary_available) == 26);
 static_assert(offsetof(XpEpubSettings, refresh_frequency) == 27);
-static_assert(offsetof(XpEpubSettings, font_family) == (sizeof(void*) == 8 ? 32 : 28));
-static_assert(sizeof(XpEpubSettings) == (sizeof(void*) == 8 ? 48 : 36));
+static_assert(offsetof(XpEpubSettings, font_family) == 32);
+static_assert(sizeof(XpEpubSettings) == (sizeof(void*) == 8 ? 48 : 40));
 
 static_assert(
     std::is_same_v<decltype(XpEpubLegacyChildren::toolbar_reset_navigation), void (*)(void*, int32_t, int32_t)>);

@@ -79,15 +79,15 @@ fn frozen_navigation() {
 fn edits_match_settings_encoding() {
     for value in 0..=255 {
         let values = Values {
-            fields: [value; 11],
+            fields: [value; 12],
         };
         for tab in 2..4 {
             let s = State::new(tab, 0, 0, 1, 1, 0);
             for row in 0..s.count() {
                 let edit = s.edit(row, values);
-                let field = if tab == 2 { row as u8 } else { row as u8 + 7 };
+                let field = if tab == 2 { row as u8 } else { row as u8 + 8 };
                 assert_eq!(edit.field, field);
-                if field == 3 || field >= 7 {
+                if field == 3 || field >= 8 {
                     assert_eq!(edit.kind, SAVE);
                     assert_eq!(edit.value, i32::from(value == 0));
                 } else {
@@ -98,8 +98,10 @@ fn edits_match_settings_encoding() {
         }
     }
     assert_eq!(choice(Field::Word as u8, 6), 200);
-    assert_eq!(choice(Field::Margin as u8, 0), 0);
-    assert_eq!(choice(Field::Margin as u8, 8), 40);
+    for field in [Field::MarginVertical, Field::MarginHorizontal] {
+        assert_eq!(choice(field as u8, 0), 0);
+        assert_eq!(choice(field as u8, 8), 40);
+    }
 }
 #[test]
 fn labels_borrow_i18n_and_localize() {

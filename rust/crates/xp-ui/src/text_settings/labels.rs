@@ -15,7 +15,8 @@ use xp_core::i18n::ids::STR_JUSTIFY as JUSTIFY;
 use xp_core::i18n::ids::STR_LAYOUT as LAYOUT;
 use xp_core::i18n::ids::STR_LINE_SPACING as LINE_SPACING;
 use xp_core::i18n::ids::STR_PARAGRAPH_INDENTATION as PARAGRAPH_INDENTATION;
-use xp_core::i18n::ids::STR_SCREEN_MARGIN as SCREEN_MARGIN;
+use xp_core::i18n::ids::STR_SCREEN_MARGIN_HORIZONTAL as SCREEN_MARGIN_HORIZONTAL;
+use xp_core::i18n::ids::STR_SCREEN_MARGIN_VERTICAL as SCREEN_MARGIN_VERTICAL;
 use xp_core::i18n::ids::STR_SELECT as SELECT;
 use xp_core::i18n::ids::STR_SIZE as SIZE;
 use xp_core::i18n::ids::STR_SPACING_100_PERCENT as SPACING_100_PERCENT;
@@ -37,14 +38,15 @@ use xp_core::i18n::ids::STR_TOGGLE as TOGGLE;
 use xp_core::i18n::ids::STR_WORD_SPACING as WORD_SPACING;
 
 const TABS: [u16; 4] = [FONT, SIZE, LAYOUT, STYLE];
-const ROWS: [u16; 7] = [
+const ROWS: [u16; 8] = [
     LINE_SPACING,
     WORD_SPACING,
     CHARACTER_SPACING,
     EXTRA_SPACING,
     PARAGRAPH_INDENTATION,
     ALIGNMENT,
-    SCREEN_MARGIN,
+    SCREEN_MARGIN_VERTICAL,
+    SCREEN_MARGIN_HORIZONTAL,
 ];
 const STYLES: [u16; 4] = [
     FOCUS_READING,
@@ -126,7 +128,7 @@ pub fn label(language: u8, kind: u8, index: u8, value: u8, scratch: &mut [u8]) -
                 }
             }
             5 => Some(*ALIGNS.get(v).unwrap_or(&JUSTIFY)),
-            6 => return number(value, false, scratch),
+            6 | 7 => return number(value, false, scratch),
             _ => None,
         },
         4 => match index {
@@ -143,7 +145,7 @@ pub fn label(language: u8, kind: u8, index: u8, value: u8, scratch: &mut [u8]) -
                 }
             }
             5 => ALIGNS.get(v).copied(),
-            6 => {
+            6 | 7 => {
                 if value < 9 {
                     return number(value * 5, false, scratch);
                 } else {

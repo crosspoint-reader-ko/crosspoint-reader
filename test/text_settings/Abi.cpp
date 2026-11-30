@@ -22,7 +22,7 @@ static_assert(offsetof(XpUiTextLayout, tab_spacing) == 86);
 static_assert(offsetof(XpUiTextLayout, underline) == 88);
 static_assert(offsetof(XpUiTextLayout, full_slot) == 90);
 static_assert(offsetof(XpUiTextLayout, reserved) == 91);
-static_assert(sizeof(XpUiTextValues) == 11 && alignof(XpUiTextValues) == 1);
+static_assert(sizeof(XpUiTextValues) == 12 && alignof(XpUiTextValues) == 1);
 static_assert(offsetof(XpUiTextValues, fields) == 0);
 static_assert(sizeof(XpUiTextEdit) == 8 && alignof(XpUiTextEdit) == 4);
 static_assert(offsetof(XpUiTextEdit, value) == 0);

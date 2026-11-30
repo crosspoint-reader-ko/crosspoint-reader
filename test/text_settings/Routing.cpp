@@ -84,8 +84,8 @@ class TextSettingsActivity : public RustActivityAdapter {
   XpUiReaderHitLayout publishedHits{}, nextHits{};
   ReaderChromeCommands commands;
   Publication publication{};
-  char rowValues[7][16]{}, caption[128]{};
-  const char* rowText[7]{};
+  char rowValues[XP_UI_TEXT_FOCUS][16]{}, caption[128]{};
+  const char* rowText[XP_UI_TEXT_FOCUS]{};
   int32_t renderingScroll = 0;
   bool touchActivated = false;
   bool sceneFailed = false;
@@ -114,7 +114,7 @@ class TextSettingsActivity : public RustActivityAdapter {
             [](void*, uint32_t, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return 20; },
             [](void*, int32_t) -> int32_t { return 20; },
             uint16_t(state.tab < 2    ? 20
-                     : state.tab == 2 ? 7
+                     : state.tab == 2 ? XP_UI_TEXT_FOCUS
                                       : 4),
             64,
             uint32_t(rendering.tab) + 1};

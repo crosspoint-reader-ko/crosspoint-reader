@@ -314,7 +314,7 @@ static const XpEpubLeaves leaves = [] {
   table.settings_snapshot = [](uint8_t resolveFont, XpEpubSettings* out) {
     leaf(); assert(out && resolveFont <= 1); *out = {};
     out->font = resolveFont ? SETTINGS.getReaderFontId() : 0;
-    out->screen_margin = SETTINGS.screenMargin;
+    out->screen_margin = out->screen_margin_horizontal = SETTINGS.screenMargin;
   };
   table.settings_render_spec = [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {
     leaf(); assert(realMode && out && width == active->buildViewportWidth && height == active->buildViewportHeight);

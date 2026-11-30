@@ -276,7 +276,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 
 - **Reader Line Spacing**: Space added between lines, as a percentage of font size: 0%, +10%, +20% (default), +30%, +45%, +60%, or +75%.
 
-- **Reader Screen Margin**: Controls the screen margins in Reading Mode between 0 and 40 pixels in 5-pixel increments. At 0 the panel's viewable insets still apply.
+- **Top/Bottom Margin** and **Left/Right Margin**: Control the screen margins in Reading Mode, each between 0 and 40 pixels in 5-pixel increments. At 0 the panel's viewable insets still apply. The bottom margin is added above the status bar.
 
 - **Reader Paragraph Alignment**: Set the alignment of paragraphs; options are "Justified" (default), "Left", "Center", or "Right".
 

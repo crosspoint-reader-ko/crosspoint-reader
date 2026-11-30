@@ -71,6 +71,12 @@ MappedInputManager mappedInputManager(gpio, renderer);
 ActivityManager activityManager(renderer, mappedInputManager);
 SdCardFontSystem sdFontSystem;
 FontCacheManager fontCacheManager(renderer.getFontMap());
+// Debug builds stay awake while a USB host is attached, so the serial port survives.
+// Add -DCROSSPOINT_USB_STAY_AWAKE for a local rc build; released builds never set it.
+#if (LOG_LEVEL >= 2 || defined(CROSSPOINT_USB_STAY_AWAKE)) && ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+#define USB_HOST_KEEPS_AWAKE 1
+#endif
+
 static unsigned long allowSleepAt = 0;
 // A wake hold must never become an in-app power-button action.  Boot may continue
 // while the button is held; swallow the one release that ends that wake gesture.
@@ -478,6 +484,9 @@ void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeReleas
     snapshot->any_pressed = gpio.wasAnyPressed();
     snapshot->any_released = gpio.wasAnyReleased();
     snapshot->touch_activity = gpio.wasTouchActivity();
+#if USB_HOST_KEEPS_AWAKE
+    snapshot->touch_activity |= logSerial.isPlugged();
+#endif
     snapshot->has_switch = gpio.hasToggleSwitch();
     snapshot->switch_on = gpio.isToggleSwitchOn();
     snapshot->usb_changed = gpio.wasUsbStateChanged();

@@ -147,7 +147,6 @@ STR_HYPHENATION_NO_PREVIEW: "Ngắt dòng bằng gạch nối (không có xem tr
 STR_EMBEDDED_STYLE_NO_PREVIEW: "Dùng định dạng của sách (không có xem trước)"
 STR_TEXT_AA_NO_PREVIEW: "Khử răng cưa chữ (không có xem trước)"
 STR_LINE_SPACING: "Giãn dòng"
-STR_SCREEN_MARGIN: "Lề"
 STR_PARA_ALIGNMENT: "Căn chỉnh đoạn"
 STR_HYPHENATION: "Ngắt dòng bằng gạch nối"
 STR_TIME_TO_SLEEP: "Thời gian chờ ngủ"

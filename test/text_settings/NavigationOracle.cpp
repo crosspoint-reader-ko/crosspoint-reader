@@ -54,7 +54,7 @@ struct TextSettingsActivity {
   std::array<Nav, 4> tabNavs{};
   int action = -1, repaint = 0;
   int listCount() {
-    static const int counts[] = {3, 5, 7, 4};
+    static const int counts[] = {3, 5, 8, 4};
     return counts[int(tab_)];
   }
   Nav& activeNav() { return tabNavs[int(tab_)]; }

@@ -196,9 +196,11 @@ impl EpubSession {
             self.request_update();
             return;
         };
-        let margin = i32::from(self.settings(false).screen_margin);
+        let settings = self.settings(false);
+        let margin = i32::from(settings.screen_margin);
+        let side = i32::from(settings.screen_margin_horizontal);
         let args = abi::XpEpubSelectionArgs {
-            left: margins[3] + margin,
+            left: margins[3] + side,
             top: margins[0] + margin,
             x,
             y,
@@ -360,8 +362,10 @@ impl EpubSession {
         };
         let mut margins = [0; 4];
         unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
-        let margin = i32::from(self.settings(false).screen_margin);
-        let offsets = [margins[3] + margin, margins[0] + margin];
+        let settings = self.settings(false);
+        let margin = i32::from(settings.screen_margin);
+        let side = i32::from(settings.screen_margin_horizontal);
+        let offsets = [margins[3] + side, margins[0] + margin];
         #[cfg(feature = "app-test")]
         let page = match page {
             Page::Reader(page) => page,
@@ -370,7 +374,7 @@ impl EpubSession {
                 let child = pending.launch(
                     self.leaves,
                     Factory::Dictionary {
-                        left: margins[3] + margin,
+                        left: margins[3] + side,
                         top: margins[0] + margin,
                         initial,
                     },
@@ -448,8 +452,10 @@ impl EpubSession {
             Open::Page(page) => {
                 let mut margins = [0; 4];
                 unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
-                let margin = i32::from(self.settings(false).screen_margin);
-                let offsets = [margins[3] + margin, margins[0] + margin];
+                let settings = self.settings(false);
+                let margin = i32::from(settings.screen_margin);
+                let side = i32::from(settings.screen_margin_horizontal);
+                let offsets = [margins[3] + side, margins[0] + margin];
                 #[cfg(feature = "app-test")]
                 let page = match page {
                     Page::Reader(page) => page,
@@ -458,7 +464,7 @@ impl EpubSession {
                         let child = pending.launch(
                             self.leaves,
                             Factory::Footnote {
-                                left: margins[3] + margin,
+                                left: margins[3] + side,
                                 top: margins[0] + margin,
                             },
                         );

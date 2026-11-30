@@ -101,6 +101,8 @@ pub fn progress_text(
     }
     out
 }
+/// Pixels the status text starts above its lane. Page layout must also keep them free.
+pub const TEXT_LIFT: i32 = 4;
 pub struct Layout {
     pub text_y: i32,
     pub left: i32,
@@ -111,7 +113,7 @@ pub struct Layout {
 impl Layout {
     pub fn new(f: &Facts) -> Self {
         Self {
-            text_y: f.screen_height - f.status_height - f.margin_bottom - 4 + f.offset_y,
+            text_y: f.screen_height - f.status_height - f.margin_bottom - TEXT_LIFT + f.offset_y,
             left: f.horizontal_margin + f.margin_left.max(f.corner) + 1,
             right: f.screen_width - f.horizontal_margin - f.margin_right.max(f.corner),
             left_width: 0,

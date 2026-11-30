@@ -121,6 +121,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     lineSpacing = legacyValue + 1 < LINE_COMPRESSION_COUNT ? static_cast<uint8_t>(legacyValue + 1) : LINE_SPACING_120;
     needsResave = true;
   }
+  // Saves from before the split have one margin for all sides.
+  if (doc["screenMarginHorizontal"].isNull()) screenMarginHorizontal = screenMargin;
   if (!bleturner::readJson(ble, doc)) needsResave = true;
   if (needsResave) {
     LOG_DBG("CPS", "Resaving settings to update format");

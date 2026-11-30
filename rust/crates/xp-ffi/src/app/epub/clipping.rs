@@ -363,7 +363,9 @@ impl EpubSession {
                 }
                 let current = ordinal;
                 ordinal = ordinal.wrapping_add(1);
-                let margin = i32::from(self.settings(false).screen_margin);
+                let settings = self.settings(false);
+                let margin = i32::from(settings.screen_margin);
+                let side = i32::from(settings.screen_margin_horizontal);
                 let rect = page.rect(
                     element,
                     &line,
@@ -371,7 +373,7 @@ impl EpubSession {
                     &word,
                     font,
                     margins[0].wrapping_add(margin),
-                    margins[3].wrapping_add(margin),
+                    margins[3].wrapping_add(side),
                     width,
                 );
                 if x < rect.x

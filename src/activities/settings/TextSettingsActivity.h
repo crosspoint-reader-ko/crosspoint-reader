@@ -40,8 +40,8 @@ class TextSettingsActivity final : public RustActivityAdapter {
   XpUiReaderHitLayout publishedHits{}, nextHits{};
   ReaderChromeCommands commands;
   Publication publication{};
-  char rowValues[7][16]{};
-  const char* rowText[7]{};
+  char rowValues[XP_UI_TEXT_FOCUS][16]{};
+  const char* rowText[XP_UI_TEXT_FOCUS]{};
   char caption[128]{};
   int32_t renderingScroll = 0;
   bool touchActivated = false;

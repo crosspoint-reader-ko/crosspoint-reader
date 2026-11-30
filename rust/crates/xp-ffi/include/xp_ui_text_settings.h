@@ -20,8 +20,8 @@ typedef struct {
   int16_t preview_percent, preview_padding, side_padding, tab_spacing, underline;
   uint8_t full_slot, reserved;
 } XpUiTextLayout;
-// Field order: line, word, character, paragraph gap, indent, alignment, margin,
-// focus, hyphenation, embedded style, antialiasing. Values use SETTINGS encoding.
+// Field order: line, word, character, paragraph gap, indent, alignment, vertical
+// margin, horizontal margin, focus, hyphenation, embedded style, antialiasing. Values use SETTINGS encoding.
 typedef enum {
   XP_UI_TEXT_LINE,
   XP_UI_TEXT_WORD,
@@ -29,7 +29,8 @@ typedef enum {
   XP_UI_TEXT_PARAGRAPH_GAP,
   XP_UI_TEXT_INDENT,
   XP_UI_TEXT_ALIGNMENT,
-  XP_UI_TEXT_MARGIN,
+  XP_UI_TEXT_MARGIN_VERTICAL,
+  XP_UI_TEXT_MARGIN_HORIZONTAL,
   XP_UI_TEXT_FOCUS,
   XP_UI_TEXT_HYPHENATION,
   XP_UI_TEXT_EMBEDDED,

@@ -9,7 +9,7 @@
 
 struct CrossPointSettings {
   uint8_t orientation = 0, fontPointSize = 0, lineSpacing = 0, paragraphAlignment = 0;
-  uint8_t focusReadingEnabled = 0, screenMargin = 0, textAntiAliasing = 0, embeddedStyle = 0;
+  uint8_t focusReadingEnabled = 0, screenMargin = 0, screenMarginHorizontal = 0, textAntiAliasing = 0, embeddedStyle = 0;
   uint8_t removeReadBooksFromRecents = 0, moveFinishedToReadFolder = 0, readerMenuStyle = 0;
   uint8_t longPressMenuFunction = 0, longPressButtonBehavior = 0, shortPwrBtn = 0, tiltPageTurn = 0;
   uint8_t touchReaderControls = 0, pageTurnGesture = 0, previousPageGesture = 0, showReaderMenu = 0;
