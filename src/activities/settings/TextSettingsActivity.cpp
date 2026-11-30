@@ -229,12 +229,17 @@ void TextSettingsActivity::activateRow(int row) {
       break;
     case XP_UI_TEXT_OPTIONS: {
       const uint8_t language = static_cast<uint8_t>(I18N.getLanguage());
-      char scratch[8][16]{};
-      const char* labels[8]{};
-      for (uint8_t i = 0; i < edit.count; ++i)
+      // Screen margin has the most options.
+      constexpr size_t maxOptions = (CrossPointSettings::SCREEN_MARGIN_MAX - CrossPointSettings::SCREEN_MARGIN_MIN) /
+                                        CrossPointSettings::SCREEN_MARGIN_STEP +
+                                    1;
+      char scratch[maxOptions][16]{};
+      const char* labels[maxOptions]{};
+      const uint8_t count = std::min<uint8_t>(edit.count, maxOptions);
+      for (uint8_t i = 0; i < count; ++i)
         labels[i] = xp_ui_text_label(language, 4, edit.field, i, scratch[i], sizeof(scratch[i]));
       const char* title = xp_ui_text_label(language, 1, edit.field, 0, nullptr, 0);
-      optionPopup_.show(title, labels, edit.count, edit.selected, [field = edit.field](int selected) {
+      optionPopup_.show(title, labels, count, edit.selected, [field = edit.field](int selected) {
         SETTINGS.*FIELDS[field] = xp_ui_text_choice(field, selected);
         SETTINGS.saveToFile();
       });
