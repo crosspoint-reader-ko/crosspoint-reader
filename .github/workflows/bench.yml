@@ -1,0 +1,173 @@
+name: Emulator benchmark
+
+# Compares this firmware with the C++ Korean firmware in the eink-qemu emulator.
+# Emulator figures only; device speed claims still need a device measurement.
+
+on:
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Tag or commit of crosspoint-reader-ko to compare with (default latest release)
+        required: false
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BASELINE_REPO: crosspoint-reader-ko/crosspoint-reader-ko
+  BOOK_SHA256: d748858411f0cd67b50c043aef4b925fb22d5586ebd54ad9947a4d203417ad32
+  EMULATOR: https://github.com/serialx/x4prosim/releases/download/0.9.3
+  CLI_SHA256: 29655f106f70af7c3219fa7bce74e2fdbe00724eca5755608adde1b26a49db3f
+  QEMU_SHA256: a5dbd88684a053497d04bc6cd07f526d648d0894fe6f9415300400c3da5996bd
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # read the draft release that holds the book; attach the result to a release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # The book is CC BY-NC-SA 4.0 and stays out of the repository. A draft release
+      # named bench-fixtures holds it; pull requests from forks cannot read drafts.
+      - name: Get the book
+        id: book
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft and .name == "bench-fixtures") | .assets[] | select(.name == "demian.epub") | .url' | head -n1)"
+          if [ -z "$url" ]; then
+            echo "::notice::The bench-fixtures draft release is not readable here; benchmark skipped."
+            exit 0
+          fi
+          gh api -H 'Accept: application/octet-stream' "$url" > "$RUNNER_TEMP/demian.epub"
+          echo "$BOOK_SHA256  $RUNNER_TEMP/demian.epub" | sha256sum -c -
+          echo "ready=1" >> "$GITHUB_OUTPUT"
+
+      - name: Choose the baseline
+        id: base
+        if: steps.book.outputs.ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+          ref="${REF:-$(gh release view -R "$BASELINE_REPO" --json tagName --jq .tagName)}"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "sha=$(gh api "repos/$BASELINE_REPO/commits/$ref" --jq .sha)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the baseline firmware
+        id: cache
+        if: steps.book.outputs.ready
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/bench-baseline
+          key: bench-baseline-${{ steps.base.outputs.sha }}
+
+      - uses: actions/setup-python@v6
+        if: steps.book.outputs.ready
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v7
+        if: steps.book.outputs.ready
+        with:
+          enable-cache: false
+
+      # Same PlatformIO pins as ci.yml.
+      - name: Install PlatformIO Core
+        if: steps.book.outputs.ready
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+          pio pkg install -e default
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+
+      - uses: actions/checkout@v6
+        if: steps.book.outputs.ready && steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: ${{ env.BASELINE_REPO }}
+          ref: ${{ steps.base.outputs.sha }}
+          path: baseline
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build the baseline
+        if: steps.book.outputs.ready && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pio run -d baseline -e default
+          mkdir -p bench-baseline
+          cp baseline/.pio/build/default/{bootloader,partitions,firmware}.bin bench-baseline/
+
+      - uses: ./.github/actions/setup-rust-esp
+        if: steps.book.outputs.ready
+        with:
+          mcu: esp32c3
+
+      - name: Build this firmware
+        if: steps.book.outputs.ready
+        run: |
+          # The port lock is ci.yml's job; it must not stop a measurement.
+          printf '[env:default]\ncustom_rust_ports = report\n' > platformio.local.ini
+          pio run -e default
+
+      - name: Install the emulator
+        if: steps.book.outputs.ready
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-2.0-0 libslirp0 libpixman-1-0 libgcrypt20 libglib2.0-0
+          cd "$RUNNER_TEMP"
+          cli=eink-qemu-cli-0.9.3-x86_64-unknown-linux-gnu.tar.xz
+          qemu=eink-qemu-riscv32-softmmu-0.9.3-x86_64-linux-gnu.tar.xz
+          curl --fail --location --retry 3 --remote-name-all "$EMULATOR/$cli" "$EMULATOR/$qemu"
+          printf '%s  %s\n' "$CLI_SHA256" "$cli" "$QEMU_SHA256" "$qemu" | sha256sum -c -
+          tar xf "$cli" && tar xf "$qemu"
+          ldd qemu/bin/qemu-system-riscv32 | grep 'not found' && exit 1 || true
+
+      - name: Run the benchmark
+        if: steps.book.outputs.ready
+        env:
+          BASE_REF: ${{ steps.base.outputs.ref }}
+        run: |
+          set -euo pipefail
+          python3 scripts/bench/firmware_bench.py "C++ $BASE_REF=bench-baseline" "riir=.pio/build/default" \
+            --epub "$RUNNER_TEMP/demian.epub" --book-title "Demian (EPUBGUIDE.NET, CC BY-NC-SA 4.0)" \
+            --cli "$RUNNER_TEMP/qemu/bin/eink-qemu" --out "$RUNNER_TEMP/bench"
+          { echo "## Emulator benchmark"; cat "$RUNNER_TEMP/bench/bench.md"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: steps.book.outputs.ready && always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: emulator-benchmark
+          # No card, screenshots or book text: only numbers and logs.
+          path: |
+            ${{ runner.temp }}/bench/bench.*
+            ${{ runner.temp }}/bench/*/*.stdout
+            ${{ runner.temp }}/bench/*/*/log.txt
+
+      - name: Attach to the release
+        if: steps.book.outputs.ready && github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cp "$RUNNER_TEMP/bench/bench.md" "benchmark-$TAG.md"
+          gh release upload "$TAG" "benchmark-$TAG.md" --clobber
