@@ -14,7 +14,7 @@
 
 namespace {
 constexpr char latestReleaseUrl[] =
-    "https://api.github.com/repos/crosspoint-reader-ko/crosspoint-reader-ko/releases/latest";
+    "https://api.github.com/repos/crosspoint-reader-ko/crosspoint-reader/releases/latest";
 struct Context {
   std::string& latest;
   std::string& url;

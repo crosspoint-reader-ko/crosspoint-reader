@@ -62,7 +62,7 @@ jobs:
           version="${RELEASE_TAG#v}"
           configured_version="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
           if [ "${{ github.event.release.prerelease }}" = "true" ]; then
-            # Korean fork: X.Y.Z-ko.N-rc.M
+            # Korean fork: X.Y.Z-riir-ko.N-rc.M
             case "$version" in "${configured_version}-rc."[0-9]*) ;; *) exit 1 ;; esac
           else
             test "$version" = "$configured_version"

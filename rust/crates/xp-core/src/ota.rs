@@ -50,7 +50,7 @@ pub fn newer(available: bool, current: &[u8], latest: &[u8]) -> bool {
             l = &l[1..];
         }
     }
-    // Korean builds: X.Y.Z-ko.N, a missing suffix counts as ko.0.
+    // Korean builds: X.Y.Z-riir-ko.N (or -ko.N), a missing suffix counts as ko.0.
     let (ck, lk) = (korean(c), korean(l));
     if ck != lk {
         return lk > ck;
@@ -104,12 +104,20 @@ mod tests {
     }
     #[test]
     fn korean_suffix() {
-        assert!(newer(true, b"2.1.0-ko.0", b"2.1.0-ko.1"));
-        assert!(!newer(true, b"2.1.0-ko.1", b"2.1.0-ko.0"));
-        assert!(newer(true, b"2.0.0-ko.2", b"2.1.0-ko.0"));
-        assert!(!newer(true, b"2.1.0-ko.0", b"2.1.0"));
-        assert!(newer(true, b"2.1.0-ko.0-rc+abc1234", b"2.1.0-ko.0"));
-        assert!(!newer(true, b"2.1.0-ko.0-rc+abc1234", b"2.0.0-ko.2"));
-        assert!(newer(true, b"2.1.0-ko.12", b"2.1.0-ko.13"));
+        assert!(newer(true, b"2.0.0-riir-ko.0", b"2.0.0-riir-ko.1"));
+        assert!(!newer(true, b"2.0.0-riir-ko.1", b"2.0.0-riir-ko.0"));
+        assert!(newer(true, b"2.0.0-riir-ko.9", b"2.1.0-riir-ko.0"));
+        assert!(!newer(true, b"2.0.0-riir-ko.0", b"2.0.0"));
+        assert!(newer(
+            true,
+            b"2.0.0-riir-ko.0-rc+abc1234",
+            b"2.0.0-riir-ko.0"
+        ));
+        assert!(!newer(
+            true,
+            b"2.0.0-riir-ko.1-rc+abc1234",
+            b"2.0.0-riir-ko.0"
+        ));
+        assert!(newer(true, b"2.0.0-riir-ko.12", b"2.0.0-riir-ko.13"));
     }
 }
