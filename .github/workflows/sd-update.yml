@@ -1,0 +1,136 @@
+name: SD card update
+
+# In the eink-qemu emulator: boot the previous release, install this firmware from
+# the SD card, then install the release again from this firmware. The SD update
+# is the way back when OTA breaks, so release.yml runs this before it attaches
+# any firmware. Emulator only (X3); a person still has to check on a real device.
+
+on:
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  push:
+    branches: [feature/riir-korean]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact with the x3-x4 firmware to test, instead of building it
+        type: string
+        required: true
+
+concurrency:
+  group: sd-update-${{ github.ref }}-${{ inputs.artifact }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+permissions:
+  contents: read
+
+env:
+  EMULATOR: https://github.com/serialx/x4prosim/releases/download/0.9.3
+  CLI_SHA256: 29655f106f70af7c3219fa7bce74e2fdbe00724eca5755608adde1b26a49db3f
+  QEMU_SHA256: a5dbd88684a053497d04bc6cd07f526d648d0894fe6f9415300400c3da5996bd
+
+jobs:
+  sd-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: ${{ inputs.artifact && 'false' || 'recursive' }}
+          persist-credentials: false
+
+      # The newest published release, other than the one being released, that has
+      # the x3-x4 image (a release whose own test failed has none).
+      - name: Get the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 30 \
+              --json tagName --jq '.[].tagName' | grep -vxF "${CURRENT:-none}"); do
+            if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "crosspoint-$tag-x3-x4.bin" -O "$RUNNER_TEMP/old.bin"; then
+              echo "Previous release: $tag" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::No earlier release has an x3-x4 image"
+          exit 1
+
+      - uses: actions/download-artifact@v4
+        if: inputs.artifact
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/new
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v7
+        if: ${{ !inputs.artifact }}
+        with:
+          enable-cache: false
+
+      # Same PlatformIO pins as ci.yml.
+      - name: Install PlatformIO Core
+        if: ${{ !inputs.artifact }}
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+          pio pkg install -e gh_release
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+
+      - uses: ./.github/actions/setup-rust-esp
+        if: ${{ !inputs.artifact }}
+        with:
+          mcu: esp32c3
+
+      - name: Build this firmware
+        if: ${{ !inputs.artifact }}
+        run: |
+          pio run -e gh_release
+          mkdir -p "$RUNNER_TEMP/new"
+          cp .pio/build/gh_release/firmware.bin "$RUNNER_TEMP/new/"
+
+      - name: Install the emulator
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-2.0-0 libslirp0 libpixman-1-0 libgcrypt20 libglib2.0-0
+          cd "$RUNNER_TEMP"
+          cli=eink-qemu-cli-0.9.3-x86_64-unknown-linux-gnu.tar.xz
+          qemu=eink-qemu-riscv32-softmmu-0.9.3-x86_64-linux-gnu.tar.xz
+          curl --fail --location --retry 3 --remote-name-all "$EMULATOR/$cli" "$EMULATOR/$qemu"
+          printf '%s  %s\n' "$CLI_SHA256" "$cli" "$QEMU_SHA256" "$qemu" | sha256sum -c -
+          tar xf "$cli" && tar xf "$qemu"
+          ldd qemu/bin/qemu-system-riscv32 | grep 'not found' && exit 1 || true
+
+      - name: Old -> new -> old over the SD card
+        run: |
+          set -uo pipefail
+          new="$(find "$RUNNER_TEMP/new" -name '*.bin' | head -n1)"
+          mkdir -p "$RUNNER_TEMP/sd"
+          python3 scripts/sd_update_test.py --old "$RUNNER_TEMP/old.bin" --new "$new" \
+            --partitions partitions.csv --cli "$RUNNER_TEMP/qemu/bin/eink-qemu" --out "$RUNNER_TEMP/sd" \
+            > "$RUNNER_TEMP/sd/result.txt" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/sd/result.txt"
+          { echo '```'; cat "$RUNNER_TEMP/sd/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sd-update${{ inputs.artifact && '-release' || '' }}
+          path: |
+            ${{ runner.temp }}/sd/*.txt
+            ${{ runner.temp }}/sd/run-*/log.txt
+            ${{ runner.temp }}/sd/run-*/run.jsonl
+            ${{ runner.temp }}/sd/run-*/shots/

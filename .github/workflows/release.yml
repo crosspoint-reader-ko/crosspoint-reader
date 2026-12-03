@@ -140,8 +140,16 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  publish-release:
+  # The SD card update is the way back when OTA breaks. Do not ship unless this
+  # image can replace the last release, and the last release can replace it.
+  sd-update:
     needs: build-release
+    uses: ./.github/workflows/sd-update.yml
+    with:
+      artifact: crosspoint-${{ github.event.release.tag_name }}-x3-x4.bin
+
+  publish-release:
+    needs: [build-release, sd-update]
     runs-on: ubuntu-latest
     permissions:
       contents: write
