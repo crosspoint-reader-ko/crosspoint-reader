@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <string>
 
@@ -61,11 +62,12 @@ bool useOriginalCoverThresholds(const GfxRenderer& renderer) {
          SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER;
 }
 
-// Kept separate from normal custom sleep sources so alpha-overlay art does not mix with full-screen wallpapers.
+// Single-image overrides for Transparent mode.
 constexpr char TRANSPARENT_SLEEP_ROOT_BMP[] = "/sleep-overlay.bmp";
 constexpr char TRANSPARENT_SLEEP_ROOT_PNG[] = "/sleep-overlay.png";
-constexpr char TRANSPARENT_SLEEP_DIR[] = "/.sleep-overlay";
-constexpr char TRANSPARENT_SLEEP_LEGACY_DIR[] = "/sleep-overlay";
+// Korean: Custom and Transparent pick from the same folders (like the C++ Korean firmware);
+// the mode only decides how the image is drawn.
+constexpr const char* SLEEP_IMAGE_DIRS[] = {"/.sleep", "/sleep", "/.sleep-overlay", "/sleep-overlay"};
 constexpr size_t MAX_SLEEP_FILE_NAME_LEN = 256;
 constexpr uint8_t MIN_VISIBLE_ALPHA = 8;
 
@@ -416,16 +418,15 @@ bool findNextValidSleepImage(HalFile& dir, const SleepRecentKind recentKind, cha
   return false;
 }
 
-bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, const SleepRecentKind recentKind,
-                           std::string& selectedPath) {
+bool selectRandomSleepFile(const SleepRecentKind recentKind, std::string& selectedPath) {
   auto name = makeUniqueNoThrow<char[]>(MAX_SLEEP_FILE_NAME_LEN);
   if (!name) {
     LOG_ERR("SLP", "OOM: sleep filename buffer");
     return false;
   }
 
-  constexpr size_t DIRECTORY_COUNT = 2;
-  const char* dirPaths[DIRECTORY_COUNT] = {firstDirPath, secondDirPath};
+  constexpr size_t DIRECTORY_COUNT = std::size(SLEEP_IMAGE_DIRS);
+  const auto& dirPaths = SLEEP_IMAGE_DIRS;
   uint16_t directoryCounts[DIRECTORY_COUNT] = {};
   uint16_t fileCount = 0;
   for (size_t i = 0; i < DIRECTORY_COUNT; i++) {
@@ -447,9 +448,9 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
 
   size_t directoryIndex = 0;
   uint16_t localIndex = randomFileIndex;
-  if (randomFileIndex >= directoryCounts[0]) {
-    directoryIndex = 1;
-    localIndex = static_cast<uint16_t>(randomFileIndex - directoryCounts[0]);
+  while (localIndex >= directoryCounts[directoryIndex]) {
+    localIndex = static_cast<uint16_t>(localIndex - directoryCounts[directoryIndex]);
+    directoryIndex++;
   }
 
   auto dir = Storage.open(dirPaths[directoryIndex]);
@@ -613,7 +614,7 @@ void SleepActivity::renderCustomSleepScreen() {
   if (renderCustomSleepBmp("/sleep.bmp")) return;
 
   std::string selectedPath;
-  selectRandomSleepFile("/.sleep", "/sleep", SleepRecentKind::Standard, selectedPath);
+  selectRandomSleepFile(SleepRecentKind::Standard, selectedPath);
   if (!selectedPath.empty()) {
     delay(100);
     if (renderCustomSleepBmp(selectedPath)) return;
@@ -808,7 +809,7 @@ void SleepActivity::renderTransparentCustomSleepScreen() {
   if (renderSleepOverlayPath(TRANSPARENT_SLEEP_ROOT_PNG)) return;
 
   std::string selectedPath;
-  selectRandomSleepFile(TRANSPARENT_SLEEP_DIR, TRANSPARENT_SLEEP_LEGACY_DIR, SleepRecentKind::Overlay, selectedPath);
+  selectRandomSleepFile(SleepRecentKind::Overlay, selectedPath);
 
   if (!selectedPath.empty() && renderSleepOverlayPath(selectedPath)) return;
 

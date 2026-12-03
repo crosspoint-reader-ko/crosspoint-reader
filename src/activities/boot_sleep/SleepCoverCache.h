@@ -14,8 +14,8 @@ struct Paths {
 
 inline bool makePaths(Paths& paths, std::string_view source, size_t bytes, uint32_t modified, int width, int height,
                       bool crop, bool originalThresholds) {
-  // The longest selected name is 255 bytes, prefixed by "/.sleep/".
-  if (source.size() > 255 + sizeof("/.sleep/") - 1) return false;
+  // The longest selected name is 255 bytes, prefixed by "/.sleep-overlay/".
+  if (source.size() > 255 + sizeof("/.sleep-overlay/") - 1) return false;
   const size_t capacity = source.size() + 64;
   auto key = makeUniqueNoThrow<char[]>(capacity);
   if (!key) return false;
