@@ -36,3 +36,4 @@ sdkconfig.x4pro
 flake.*
 
 /lib/I18n/i18n_generated.rs
+emu-test-out/

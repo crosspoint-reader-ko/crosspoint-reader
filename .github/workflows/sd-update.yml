@@ -1,9 +1,10 @@
-name: SD card update
+name: Emulator tests
 
-# In the eink-qemu emulator: boot the previous release, install this firmware from
-# the SD card, then install the release again from this firmware. The SD update
-# is the way back when OTA breaks, so release.yml runs this before it attaches
-# any firmware. Emulator only (X3); a person still has to check on a real device.
+# In the eink-qemu emulator (X3): boot the previous release, install this firmware
+# from the SD card and go back (the way back when OTA breaks), then run the feature
+# tests in scripts/emu_test.py (lists, settings, sleep screens, readers, Wi-Fi and
+# the web server). release.yml runs this before it attaches any firmware. What the
+# emulator cannot check is listed in emu_test.py; a person still checks a device.
 
 on:
   pull_request:
@@ -124,6 +125,20 @@ jobs:
           { echo '```'; cat "$RUNNER_TEMP/sd/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      - name: Feature tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          new="$(find "$RUNNER_TEMP/new" -name '*.bin' | head -n1)"
+          mkdir -p "$RUNNER_TEMP/emu"
+          python3 scripts/emu_test.py --firmware "$new" --partitions partitions.csv \
+            --cli "$RUNNER_TEMP/qemu/bin/eink-qemu" --out "$RUNNER_TEMP/emu" --jobs 2 \
+            > "$RUNNER_TEMP/emu/result.txt" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/emu/result.txt"
+          { echo '```'; cat "$RUNNER_TEMP/emu/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v6
@@ -134,3 +149,7 @@ jobs:
             ${{ runner.temp }}/sd/run-*/log.txt
             ${{ runner.temp }}/sd/run-*/run.jsonl
             ${{ runner.temp }}/sd/run-*/shots/
+            ${{ runner.temp }}/emu/*.txt
+            ${{ runner.temp }}/emu/*/log.txt
+            ${{ runner.temp }}/emu/*/run.jsonl
+            ${{ runner.temp }}/emu/*/shots/

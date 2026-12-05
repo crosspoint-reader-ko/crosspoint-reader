@@ -141,7 +141,8 @@ jobs:
           compression-level: 0
 
   # The SD card update is the way back when OTA breaks. Do not ship unless this
-  # image can replace the last release, and the last release can replace it.
+  # image can replace the last release, the last release can replace it, and the
+  # emulator feature tests (scripts/emu_test.py) pass.
   sd-update:
     needs: build-release
     uses: ./.github/workflows/sd-update.yml

@@ -13,6 +13,20 @@ pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 pio run
 ```
 
+## Emulator tests
+
+CI runs these before every release (`.github/workflows/sd-update.yml`). To run them
+yourself, get `eink-qemu` from the [x4prosim 0.9.3 release](https://github.com/serialx/x4prosim/releases/tag/0.9.3)
+and test a `gh_release` build:
+
+```sh
+pio run -e gh_release
+python3 scripts/emu_test.py --firmware .pio/build/gh_release/firmware.bin --cli eink-qemu
+```
+
+`--list` shows the tests and `--only NAME` runs some of them. Screenshots and logs are
+written to `emu-test-out/`. The script's docstring lists what the emulator cannot check.
+
 ## Flash and monitor
 
 Flash firmware:
