@@ -87,7 +87,8 @@ pub struct State {
     pub flash_index: i32,
     pub flash_ticks: u8,
     pub ui_invalidated: u8,
-    pub reserved: [u8; 2],
+    pub repeat_armed: u8,
+    pub reserved: u8,
     pub connection_at: u32,
     pub generation: u32,
     pub count: u16,
@@ -458,15 +459,24 @@ impl State {
             }
             if (input.pressed | input.released) & mask != 0 {
                 self.list.last_repeat = 0;
+                self.repeat_armed = 0;
             } else if input.held & mask != 0
                 && input.held_ms > 500
                 && input.now_ms.wrapping_sub(self.list.last_repeat) > 500
             {
-                u.invalidate = self
-                    .list
-                    .step(i32::from(self.count), delta, false)
-                    .invalidate;
-                self.list.last_repeat = input.now_ms;
+                // The list paint blocks input for about the repeat delay, and the
+                // first frame after it can still report a key the user has let go
+                // (debounce). Repeat only when the next frame (10 ms on) still holds it.
+                if self.repeat_armed == 0 {
+                    self.repeat_armed = 1;
+                } else {
+                    u.invalidate = self
+                        .list
+                        .step(i32::from(self.count), delta, false)
+                        .invalidate;
+                    self.list.last_repeat = input.now_ms;
+                    self.repeat_armed = 0;
+                }
             }
         }
         u

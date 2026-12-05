@@ -763,3 +763,94 @@ fn failed_paint_recovery_discards_a_held_confirm_release_but_accepts_the_next_ge
     drop(owner);
     assert_eq!(live(), 0);
 }
+fn nav_frame(f: &Fixture, pressed: u32, released: u32, held: u32, held_ms: u32) {
+    f.input.set((
+        Input {
+            pressed,
+            released,
+            held,
+            held_ms,
+            now_ms: f.now.get(),
+            ..Input::default()
+        },
+        false,
+    ));
+}
+fn three_networks() -> (StableOwner<Wifi<TestHost>>, std::rc::Rc<Fixture>) {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(
+        &owner,
+        &f,
+        vec![
+            row(b"a", -40, false),
+            row(b"b", -50, false),
+            row(b"c", -60, false),
+        ],
+    );
+    assert!(owner.render());
+    (owner, f)
+}
+fn selected(owner: &Wifi<TestHost>) -> i32 {
+    owner.model(|m| m.state.list.selected)
+}
+#[test]
+fn a_press_released_during_a_long_paint_moves_one_row() {
+    // The list paint blocks input for about as long as the repeat delay. The first
+    // frame after it still reports the key held (debounce) with held_ms past 500.
+    let (owner, f) = three_networks();
+    let down = model::DOWN | model::NAV_NEXT;
+    nav_frame(&f, down, 0, down, 0);
+    owner.poll();
+    assert_eq!(selected(&owner), 1);
+    f.now.set(f.now.get() + 506);
+    nav_frame(&f, 0, 0, down, 506);
+    owner.poll();
+    f.now.set(f.now.get() + 8);
+    nav_frame(&f, 0, down, 0, 514);
+    owner.poll();
+    assert_eq!(selected(&owner), 1);
+    drop(owner);
+    assert_eq!(live(), 0);
+}
+#[test]
+fn a_held_key_still_repeats() {
+    let (owner, f) = three_networks();
+    let down = model::DOWN | model::NAV_NEXT;
+    nav_frame(&f, down, 0, down, 0);
+    owner.poll();
+    for held_ms in (100..=1400).step_by(100) {
+        f.now.set(f.now.get() + 100);
+        nav_frame(&f, 0, 0, down, held_ms);
+        owner.poll();
+    }
+    // The press, then a repeat one frame after each 500 ms: at 700 and 1400 ms.
+    assert_eq!(selected(&owner), 3);
+    drop(owner);
+    assert_eq!(live(), 0);
+}
+#[test]
+fn a_release_during_a_repeat_paint_does_not_step_again() {
+    let (owner, f) = three_networks();
+    let down = model::DOWN | model::NAV_NEXT;
+    nav_frame(&f, down, 0, down, 0);
+    owner.poll();
+    let start = f.now.get();
+    for held_ms in [100, 300, 501, 511] {
+        f.now.set(start + held_ms);
+        nav_frame(&f, 0, 0, down, held_ms);
+        owner.poll();
+    }
+    // Pressed, then one repeat on the frame after the delay.
+    assert_eq!(selected(&owner), 2);
+    // The repeat's paint blocks for 500 ms; the user lets go during it.
+    f.now.set(f.now.get() + 506);
+    nav_frame(&f, 0, 0, down, 1017);
+    owner.poll();
+    f.now.set(f.now.get() + 10);
+    nav_frame(&f, 0, down, 0, 1027);
+    owner.poll();
+    assert_eq!(selected(&owner), 2);
+    drop(owner);
+    assert_eq!(live(), 0);
+}

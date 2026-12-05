@@ -63,7 +63,7 @@ fn facts(s: &State) -> Facts {
             u32::from(s.save_selection),
             u32::from(s.forget_selection),
             u32::from(s.allow_auto),
-            u32::from_le_bytes([s.reserved[0], s.reserved[1], 0, 0]),
+            u32::from_le_bytes([s.repeat_armed, s.reserved, 0, 0]),
         ],
     }
 }
